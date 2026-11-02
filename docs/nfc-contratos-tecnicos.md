@@ -364,6 +364,10 @@ A tabela anterior preserva a comparação histórica. O formato escolhido abaixo
 
 Unicidade deve ser global para resolução inequívoca; colisão rejeita a criação, com nova geração e tentativas limitadas, sem associar ao recurso que já existe. Entradas malformadas devem ser rejeitadas cedo. Não reduzir silenciosamente entropia com truncamento ou normalização ambígua. Código emitido permanece estável; mudanças de modo/destino não regravam NFC/QR.
 
+**Aceite da imagem QR de fabricação (V1, APROVADO, comprovação pendente).** A implementação deverá comprovar, por decodificação da imagem exportada, que o texto obtido é exatamente a URL destinada à gravação do NFC daquela placa. Qualquer diferença reprova o critério, mesmo que os endereços levem ao mesmo destino. Alterações de modo, destino ou menu publicado devem preservar o código público, a URL permanente, a imagem QR emitida e o endereço gravado no chip.
+
+**PENDENTE.** Escolha da biblioteca de geração QR, formatos de exportação, parâmetros gráficos, padrões de impressão e correção de erros, além do procedimento de gravação e conferência física. Domínio e rota definitivos continuam pendentes conforme P7.
+
 | Ciclo de vida | Proposta e limite |
 | --- | --- |
 | Cadastro/vinculação | ADMIN_ADSCOM registra a placa, define tenant e unidade válida; cliente não fornece nova identidade ou transfere tenant |

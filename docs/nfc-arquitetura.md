@@ -88,6 +88,8 @@ O diagrama preservado representa a resolução inicial da placa, cujo modo diret
 
 A URL não contém organização, nome de cliente, credenciais ou destino editável. Mesmo aleatório, o código é público e pode ser copiado. Limites de requisições e respostas neutras complementam a resistência à adivinhação, sem prometer impedir cópia física, scraping ou acesso a conteúdo já público.
 
+**Geração nativa do QR Code (obrigatória na V1, APROVADA).** A aplicação ADSCOM deverá gerar internamente a imagem QR de cada placa. A entrada do gerador será a URL permanente e exclusiva da placa, exatamente a mesma destinada à gravação do chip NFC. A geração poderá usar uma biblioteca incorporada à aplicação, executada na infraestrutura da ADSCOM, sem depender de sites, APIs ou serviços externos de geração de QR Codes.
+
 Alterar modo/destino troca a configuração publicada, preservando o código e o endereço gravado. Domínio e formato da rota ainda não estão definidos; o exemplo histórico da arquitetura não é domínio provisionado nem decisão final. A permanência exige manutenção de DNS, TLS e roteamento pela ADSCOM. Transferência entre organizações permanece fora do fluxo comum, sem autorização. Reutilizar códigos já emitidos está proibido pela decisão 8; o procedimento de substituição física ainda está pendente.
 
 **Identidade — APROVADO:** operações comuns não alteram UUID/código nem excluem fisicamente placas emitidas na V1. Exclusão futura exige evidência mínima sobrevivente dos códigos e análise de privacidade; não autoriza retenção ilimitada de eventos/dados pessoais.

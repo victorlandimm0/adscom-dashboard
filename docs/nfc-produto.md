@@ -183,6 +183,8 @@ Não criar tabelas, flags, planos, elegibilidade ou mecanismos de cobrança para
 
 **APROVADA na 12A.2.3 — Opção A:** todos os usuários com papel CLIENTE e vínculo válido com uma organização administram seus recursos digitais NFC. Não há permissão NFC adicional por usuário na V1. Podem visualizar placas vinculadas, alterar o modo digital de uma placa ativa, configurar destinos HTTPS permitidos, criar/editar menus, visualizar rascunhos e prévias autenticadas, publicar versões revisadas, associar menus existentes às placas da organização e consultar seus indicadores NFC. Não podem cadastrar placas físicas, alterar UUID/código público, transferir tenant ou alterar o vínculo físico da placa com sua unidade.
 
+**QR Code para fabricação (V1, APROVADO).** Somente ADMIN_ADSCOM poderá emitir, visualizar e exportar no painel administrativo a imagem QR destinada à fabricação de cada placa. O CLIENTE autorizado poderá alterar o destino, alternar entre redirecionamento direto e Menu Digital Inteligente e publicar configurações conforme as regras acima. Essas permissões não incluem emitir ou substituir o QR físico.
+
 | Ator | Fronteira funcional |
 | --- | --- |
 | Consumidor anônimo | Resolver placa disponível e ler apenas conteúdo intencionalmente publicado; sem administração ou relatórios privados |
