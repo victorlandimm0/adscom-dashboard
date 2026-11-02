@@ -130,6 +130,15 @@ Todos os tipos HTTPS seguem segurança, bloqueio organizacional e resolução p�
 
 Seu destino deve ser um link de avaliação validado conforme a política de segurança; não converter automaticamente um link genérico de perfil Google. O clique é uma interação observada, não comprovação de avaliação publicada. Limite, contagem, posição e validações devem valer também para operações diretas de API, não somente na interface.
 
+### Pix Inteligente e Wi-Fi Inteligente
+
+**D1–D5 aprovadas para a V1.** Pix Inteligente e Wi-Fi Inteligente são dois recursos extras nativos do Menu Digital Inteligente do ADSCOM NFC. Cada um é opcional e fica fora das dez vagas dos botões convencionais. Com dez botões configurados, inclusive “Avaliar no Google” oculto, o menu ainda pode apresentar ambos os extras. Continuam valendo a ordem do Google entre os botões, o catálogo de oito tipos e o mínimo de um botão convencional visível, válido e funcional. Os painéis usam os temas, componentes e tipografia da ADSCOM. O posicionamento dos extras permanece pendente.
+
+O estabelecimento configura os recursos por unidade da organização, com no máximo uma chave Pix ativa e uma rede Wi-Fi ativa por unidade. Cadastrar ou editar mantém a mudança em rascunho privado. Cada extra só aparece para a unidade depois de ter configuração válida, habilitação autorizada, prévia autenticada e publicação explícita confirmada.
+
+- **Pix Inteligente.** O visitante vê o tipo e a chave publicada (CPF, CNPJ, e-mail ou chave aleatória), pode copiar a chave e abrir o painel do QR Pix. O valor em reais é opcional e editável nessa interação. A cada mudança, o painel invalida o QR e o Pix Copia e Cola anteriores e sinaliza visualmente a atualização. Somente quando o novo QR estiver válido o painel o exibe e permite copiar o payload correspondente. O valor digitado não altera o cadastro da unidade nem a publicação. A direção aprovada é BR Code Pix estático com valor opcional, condicionado à validação do padrão oficial vigente e à homologação. O escopo é apresentar instruções ao pagador, sem integração bancária, confirmação automática de pagamento ou conciliação.
+- **Wi-Fi Inteligente.** O estabelecimento cadastra SSID, senha e perfil de segurança. O visitante vê o nome da rede publicada, pode copiar a senha ou abrir o QR Wi-Fi gerado pela ADSCOM para facilitar a conexão em aparelho compatível. No mesmo aparelho que exibe o QR, o SSID e a cópia da senha permitem a entrada manual. A prévia deve avisar que qualquer visitante com acesso ao menu pode recuperar e compartilhar a credencial publicada. Recomenda-se rede de visitantes separada da administrativa e, para a homologação inicial, uma rede de visitantes com senha. O suporte depende do perfil de segurança e do dispositivo homologados.
+
 ### Editor, prévia e publicação
 
 - **Identidade:** exibir e editar logotipo, nome comercial e descrição, com seleção de tema CLARO ou ESCURO.
@@ -149,7 +158,7 @@ Selecionar canal não comprova titularidade ou integração. **APROVADO:** CLIEN
 
 **Conteúdo mínimo publicável — APROVADO:** nome comercial não vazio e pelo menos um botão visível, válido e funcional; todos os configurados respeitam seus contratos e nenhum destino visível pode estar bloqueado. Logo e descrição são opcionais; sem logo, usar identidade neutra e padronizada ADSCOM. Publicação explícita, completa e atômica. Ocultos não são enviados ao navegador. Conteúdo público anterior permanece durante edição/falha, sujeito aos bloqueios atuais. Acessibilidade de teclado, contraste e alvos de toque continua RECOMENDAÇÃO de implementação.
 
-O Menu Inteligente NFC não é software avançado de restaurante. Catálogo de produtos, pedidos e pagamentos pertencem a outro produto; não são incluídos automaticamente no menu NFC. Não há editor livre de HTML/scripts. Logo é a única imagem personalizável inicialmente.
+O Menu Inteligente NFC não é software avançado de restaurante. Catálogo de produtos, pedidos e processamento de pagamentos pertencem a outro produto. O Pix Inteligente apresenta a chave e as instruções de pagamento publicadas pela unidade. Não há editor livre de HTML/scripts. Logo é a única imagem personalizável inicialmente.
 
 ### Logotipo e identidade visual
 

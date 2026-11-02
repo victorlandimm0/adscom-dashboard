@@ -101,7 +101,7 @@ Alterar modo/destino troca a configuração publicada, preservando o código e o
 1. Receber requisição para a URL da placa; validar formato/tamanho do código e aplicar controles de abuso antes do acesso ao banco.
 2. Resolver o código por operação restrita, sem aceitar organization_id, menu_id ou destino externo como autoridade fornecida pelo visitante.
 3. Ler de forma consistente a disponibilidade, configuração publicada e publicação atual do menu, quando aplicável. Falta de publicação utilizável equivale a indisponibilidade pública.
-4. No modo direto, obter a URL publicada e aplicar as restrições de segurança vigentes. No modo menu, obter uma projeção somente dos campos e botões visíveis da publicação resolvida.
+4. No modo direto, obter a URL publicada e aplicar as restrições de segurança vigentes. No modo menu, projetar os campos e botões visíveis da publicação e, para Pix e Wi-Fi, somente os extras autorizados pela composição publicada da unidade da placa (§5).
 5. Tentar registrar evento mínimo com o contexto efetivamente resolvido. A falha dessa tentativa não invalida a resolução já concluída.
 6. Emitir redirecionamento temporário ou renderizar o menu. Não realizar GET/HEAD no destino externo para verificar se existe.
 
@@ -180,6 +180,14 @@ Em caso de timeout após possível commit, a interface apresenta estado incerto 
 A configuração digital da placa — modo, destino direto e vínculo de menu — também deve ser alterada integralmente com revisão esperada, sem modificar o endereço permanente. O vínculo de unidade é responsabilidade do ADMIN, não parte da autonomia digital do CLIENTE; a direção aprovada para eventual transferência dentro do tenant exige nova revisão de configuração, mesmo sem mudança de destino/menu; execução e coordenação física ainda precisam de revisão. A decisão 6 aprova revisões imutáveis e a referência dos eventos à configuração efetivamente resolvida; a representação física segue pendente. Não é necessário replicar o mecanismo de editor visual na placa, mas nenhuma mutação pública pode expor estado intermediário.
 
 **Logos — APROVADO CONCEITUALMENTE, PENDENTE DE VIABILIDADE OPERACIONAL:** Supabase Storage privado, upload somente por usuário autenticado com vínculo atual no tenant, processamento seguro, referência imutável por asset aprovado e entrega pública controlada sem listagem privada. Publicações históricas mantêm sua imagem; assets referenciados não são apagados. Os [limites V1](nfc-produto.md#logotipo-e-identidade-visual) estão aprovados; configuração, pipeline, cache e entrega exigem comprovação. ADMIN sem membership não ganha exceção implícita ao requisito de upload. Não configurar Storage nem conceder permissões agora.
+
+### Composição publicada dos extras por unidade
+
+**Direção arquitetural aprovada (alternativa B).** O menu e os botões convencionais continuam comuns à organização. Para cada publicação do menu e unidade, a composição identifica explicitamente a versão imutável de cada extra habilitado ou a sua ausência. Rascunhos e versões históricas não são configurações ativas. Duas placas de unidades A e B podem compartilhar o menu e servir, respectivamente, apenas as versões autorizadas para A e B. Uma placa sem unidade ou sem composição expressamente autorizada apresenta o menu comum sem os extras. A resolução deriva organização e unidade da placa, sem buscar o cadastro mais recente nem usar outra unidade como alternativa.
+
+A prévia identifica unidade, recursos alterados e todos os menus e placas afetados, com seus estados de disponibilidade. A publicação confirma o conjunto completo em uma transação: revalida autorização, revisões e vínculos, registra as versões imutáveis e troca as referências vigentes. Se a mudança atingir mais de um menu da unidade, todos os afetados entram na confirmação, preservando uma única chave Pix e uma única rede ativas por unidade mesmo sob concorrência. Mudança de alcance exige reconfirmação. Uma falha conserva a composição pública anterior.
+
+**Três QR Codes com finalidades distintas.** O QR físico de fabricação codifica a URL permanente (P7) e tem emissão administrativa. No menu público, o QR Pix representa o payload da versão publicada para o valor da interação, e o QR Wi-Fi representa a configuração de rede publicada daquela unidade. O SaaS gera as imagens internamente, sem recorrer a serviços externos de QR. Atualizar qualquer extra preserva o código público, a URL permanente, a imagem QR física e a gravação NFC da placa.
 
 ## 6. Canais digitais existentes
 

@@ -228,6 +228,14 @@ Rotas públicas não usam cookies administrativos nem cliente SSR do visitante. 
 
 Limites por placa/operação e globais devem proteger o banco e o Dashboard, que compartilham runtime. Identidade/IP efêmeros para controle de abuso exigem finalidade e expiração, não inclusão automática em métricas. Logs devem registrar status, duração e correlação não pessoal, sem JWTs, cookies, query strings, códigos completos ou destinos completos. O domínio e a hospedagem precisam permitir essa política também nos logs de proxy/CDN.
 
+### Pix e Wi-Fi por unidade — requisitos de segurança da V1
+
+Nas operações privadas, revalidar no servidor a sessão, o vínculo ou papel atual e a autorização para a organização e unidade em cada leitura, edição, prévia e publicação. RLS, grants mínimos e integridade composta devem impedir ler ou gravar dados de outra organização ou vincular a composição de uma unidade à versão de outra, inclusive dentro do mesmo tenant. Na publicação, vincular a chave de idempotência ao conteúdo, escopo e revisões confirmados. Uma repetição deve revalidar a autorização e não criar outra versão ativa. Conflito de revisão ou de alcance exige nova prévia.
+
+Na abertura dos painéis, na entrega para cópia e na regeneração do QR Pix, o servidor deve revalidar disponibilidade, bloqueios e composição vigente da placa. Entregar apenas os campos publicados do recurso solicitado. Uma edição comercial só chega ao público após publicação. Um bloqueio emergencial deve impedir novas entregas, inclusive em painéis antigos, sem reescrever o histórico nem publicar um rascunho. Retirar o Wi-Fi do menu não invalida senhas já copiadas. Para invalidá-las, o estabelecimento precisa trocar a senha na rede.
+
+Proteger em repouso a senha Wi-Fi e os dados pessoais da chave Pix, restringindo inclusive o acesso a versões históricas e backups. Não incluir chave Pix, SSID/senha, valor, payloads ou imagens QR funcionais em URLs, logs, métricas ou rastreamento de erros. Usar respostas `no-store` para os dados dos extras e impedir retenção em cache compartilhado, CDN ou armazenamento persistente do navegador. Registrar autoria, escopo, versões e resultado da publicação sem copiar seus dados sensíveis para a auditoria.
+
 ### Viabilidade e lacunas de P4 no projeto
 
 **Evidência atual:** [server.ts](../src/lib/supabase/server.ts) usa SSR/Supabase sobre HTTP, e [package.json](../package.json) não declara driver PostgreSQL de runtime. A aplicação não possui pool SQL próprio. [config.toml](../supabase/config.toml) expõe somente `public` na configuração local versionada; isso não confirma a configuração real de qualquer ambiente. A [API de Route Handlers do Next.js](https://nextjs.org/docs/app/getting-started/route-handlers) oferece o componente servidor apropriado, mas nenhum handler NFC foi criado/testado.
@@ -550,6 +558,13 @@ Preservação de dados manuais: antes de qualquer suíte futura, registrar conta
 
 Regressão futura inclui unitários, pgTAP, HTTP/RLS, dashboard/admin, lint, TypeScript e build conforme escopo autorizado. `test:dashboard` não roda com dev/build concorrente. Navegador deve conferir mobile, teclado, foco, prévia, alcance compartilhado e cabeçalhos do build de produção. Nenhuma dessas validações é alegada como feita agora.
 
+### Aceite dos extras Pix e Wi-Fi — pendente de comprovação
+
+- Com duas unidades no mesmo menu, conferir a resposta pública e os QRs decodificados de cada placa. A unidade sem extra habilitado e publicado não recebe o da outra. Tentar acesso cruzado também pela API, com vínculo revogado, referência de versão antiga e placa bloqueada. Dez botões convencionais e os dois extras devem ser aceitos, mas o 11º botão convencional deve ser recusado.
+- Editar um rascunho sem alterar a resposta pública. Em publicação concorrente, repetida ou interrompida, comprovar atomicidade, idempotência e versão ativa única por unidade e recurso. Recusar uma confirmação se os vínculos mudarem após a prévia.
+- No Pix, confrontar o BR Code estático com o padrão oficial vigente e vetores de homologação. Decodificar a imagem de forma independente e exigir igualdade integral com o Pix Copia e Cola. Conferir a chave e o campo de valor no payload, inclusive sua ausência quando nenhum valor foi informado. Cobrir entrada inválida, digitação rápida, falha e respostas fora de ordem. Durante a atualização, o QR anterior não pode ser escaneado no painel nem seu payload copiado. Só o último resultado válido pode habilitar a cópia.
+- No Wi-Fi, decodificar o QR e conferir SSID, perfil e senha, inclusive espaços e caracteres que exigem escape. Comprovar cópia da senha, conexão nos dispositivos e perfis homologados e ausência de credenciais em logs e caches. Após republicar Pix ou Wi-Fi, conferir que o mesmo QR físico continua decodificando para a URL gravada no chip NFC.
+
 ### Critérios futuros para as oito decisões — PENDENTES DE COMPROVAÇÃO
 
 - Q3.2: recusar ativação/reativação bloqueada, configuração ausente/inutilizável e decisão obsoleta; não criar conteúdo ou duplicar ativação; provar um pedido pendente, aprovação/INACTIVE atômicos e nova solicitação após rejeição enquanto ativa. Bloqueio posterior não muda estado e desbloqueio não reativa.
@@ -670,6 +685,7 @@ Esta proposta não inicia o desenho físico definitivo nem autoriza SQL, testes 
 
 ## 14. Questões ainda pendentes
 
+- **Pix e Wi-Fi.** Permanecem abertos o procedimento exato de bloqueio emergencial, a política detalhada de rotação e retenção, o mecanismo de cifragem e gestão de chaves, a biblioteca geradora de QR, os limites de valor Pix, a homologação de formatos e dispositivos e o posicionamento visual dos extras. A direção BR Code estático e a composição por versões imutáveis estão aprovadas. A validação de conformidade e as provas operacionais ainda são necessárias.
 - P1–P8 aprovados nos limites da 12A.2.7: comprovação técnica de P3 e viabilidade de infraestrutura de P4 PENDENTES DE COMPROVAÇÃO; detalhes físicos/operacionais e autorização do recorte/início da 12A.3.2.2 permanecem pendentes.
 - Q1/Q2/P5 aprovados: detalhar e testar integridade composta e representação histórica, sem exclusividade permanente, recriação ao compartilhar ou escrita ampliada em canais.
 - Q3.2: estados, precondições e pedido único estão APROVADOS; faltam representação final, situações do pedido obsoleto, coordenação transacional, notificações e provas. Não reabrir os estados nem permitir reativação bloqueada.
