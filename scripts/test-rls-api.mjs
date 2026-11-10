@@ -53,7 +53,7 @@ try {
   };
   const anonymous = newClient();
   // Garante que as migrations existem ANTES de criar usuários.
-  sql("select count(*) from public.organizations; select count(*) from public.user_global_roles; select count(*) from public.locations; select count(*) from public.digital_channels;");
+  sql("select count(*) from public.organizations; select count(*) from public.user_global_roles; select count(*) from public.locations; select count(*) from public.digital_channels; select count(*) from public.nfc_plates;");
   fixturesStarted = true;
   const users = {};
   for (const name of ["a", "b", "multi", "none", "admin", "admin2"]) {
@@ -84,6 +84,8 @@ try {
   // Unidades usam as mesmas identidades, JWTs e limpeza exclusivamente locais.
   const { testLocations } = await import("./test-locations-api.mjs");
   await testLocations({ users, orgA, orgB, anonymous });
+  const { testNfcPlates } = await import("./test-nfc-plates-api.mjs");
+  const { plateA, plateB } = await testNfcPlates({ users, orgA, orgB, anonymous });
   // Exercita as mesmas leituras de papel, vínculo e empresa usadas por /app.
   for (const [name, expected] of [["a", [orgA]], ["b", [orgB]], ["multi", [orgA, orgB]], ["none", []], ["admin", [orgA, orgB]]]) {
     const { client, id: userId } = users[name];
@@ -131,9 +133,11 @@ try {
   assert.deepEqual(success(await a.from("locations").select("id").eq("organization_id", orgA)), []);
   assert.deepEqual(success(await a.from("digital_channels").select("*").eq("organization_id", orgA)), []);
   assert.deepEqual(success(await a.from("digital_channels").select("*").eq("id", channelA)), []);
+  assert.deepEqual(success(await a.from("nfc_plates").select("id").eq("id", plateA.id)), []);
   assert.equal((await a.auth.getSession()).data.session.access_token, tokenBefore); passed("I: revogação efetiva com o mesmo JWT");
   passed("canais N: membership revogado retira acesso inclusive por UUID, com o mesmo JWT");
   assert.equal(success(await users.b.client.from("digital_channels").select("id").eq("id", channelB)).length, 1);
+  assert.equal(success(await users.b.client.from("nfc_plates").select("id").eq("id", plateB.id)).length, 1);
 
   assert.deepEqual(success(await users.b.client.from("organizations").select("id")).map(r => r.id), [orgB]);
   assert.equal(success(await users.multi.client.from("organizations").select("id")).length, 2);
@@ -155,6 +159,8 @@ try {
   assert.deepEqual(success(await admin.from("digital_channels").select("id")), []);
   forbidden(await admin.from("digital_channels").insert({ organization_id: orgA, type: "SITE", url: "https://example.test" }));
   assert.deepEqual(success(await admin.from("digital_channels").update({ location_id: null, url: "https://example.test/revoked" }).eq("id", channelA).select("id")), []);
+  assert.deepEqual(success(await admin.from("nfc_plates").select("id").in("organization_id", [orgA, orgB])), []);
+  forbidden(await admin.from("nfc_plates").insert({ organization_id: orgA, public_code: "AAAAAAAAAAAAAAAAAAAAAA" }));
   assert.equal((await admin.auth.getSession()).data.session.access_token, adminTokenBefore);
   passed("Revogação de administrador sem renovar sessão");
 } catch {
@@ -169,6 +175,7 @@ try {
       const organizations = organizationIds.map(uuidLiteral).join(",");
       const users = userIds.map(uuidLiteral).join(",");
       sql(`begin;
+        delete from public.nfc_plates where organization_id in (${organizations});
         delete from public.digital_channels where organization_id in (${organizations});
         delete from public.locations where organization_id in (${organizations});
         delete from public.organization_members where organization_id in (${organizations});
@@ -176,6 +183,7 @@ try {
         ${users ? `delete from auth.users where id in (${users});` : ""}
         commit;`);
       assert.equal(sql(`select
+        (select count(*) from public.nfc_plates where organization_id in (${organizations})) +
         (select count(*) from public.digital_channels where organization_id in (${organizations})) +
         (select count(*) from public.locations where organization_id in (${organizations})) +
         (select count(*) from public.organization_members where organization_id in (${organizations})) +

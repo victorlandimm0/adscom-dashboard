@@ -10,6 +10,8 @@ A Etapa 08 consolida documentação e executa a suíte existente; resultados e p
 
 Há uma migration de fundação, aplicada e validada localmente, sem alterações nas Etapas 05–08. O agente não executou operações remotas. Leia README.md, docs/arquitetura.md, docs/plano-mvp.md, docs/supabase.md, docs/autenticacao.md, docs/dashboard.md e docs/administracao.md antes de alterar. `npm run test:dashboard` inclui HTTP/RLS, dashboard e administração; exige Supabase local e não deve rodar com dev/build concorrente. Não há módulos de negócio nem integrações. Etapa 09 não iniciada.
 
+V1 NFC, incremento 1 (10/11/2026): cadastro administrativo de placas em PREPARED (`nfc_plates`, migration `20261109000100`) e listagem somente leitura em `/app/nfc`, validados localmente; migration pendente no remoto. Ativação, modos, menus, URL pública e eventos seguem fora do escopo até novo recorte aprovado.
+
 ## Stack definida
 
 Next.js com App Router, TypeScript em modo estrito e Tailwind CSS; PostgreSQL, Supabase e Supabase Auth; GitHub; produção planejada em Hostinger com suporte Node.js/Next.js. Não depender de recursos exclusivos da Vercel. Versões diretas estão fixadas em package.json, com package-lock.json. Node 24.14.1 é a versão de referência, registrada em .nvmrc; consulte README.md para comandos e validação.

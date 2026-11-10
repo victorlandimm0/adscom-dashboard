@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin/access";
 import { readCompanyName, readMembership, readChannelType, readChannelUrl, readChannelLocation } from "@/lib/admin/validation";
 import { isOrganizationId } from "@/lib/organizations/selection";
+import { generatePublicCode } from "@/lib/nfc/public-code";
 
 export async function createOrganization(formData: FormData): Promise<void> {
   const { supabase } = await requireAdmin();
@@ -142,4 +143,29 @@ export async function updateDigitalChannel(organizationId: string, formData: For
   if (result.data.length !== 1) redirect(`${path}?status=unavailable`);
   revalidatePath(path);
   redirect(`${path}?status=channel-updated`);
+}
+
+// Cadastro físico exclusivo do ADMIN (A3): placa nasce PREPARED, sem ativação ou URL pública.
+export async function createNfcPlate(organizationId: string, formData: FormData): Promise<void> {
+  const { supabase, organizationId: orgId, path } = await channelContext(organizationId);
+  const locationId = readChannelLocation(formData.get("location_id"));
+  if (locationId === undefined) redirect(`${path}?status=invalid-id`);
+  if (locationId !== null) {
+    const location = await supabase.from("locations").select("id")
+      .eq("id", locationId).eq("organization_id", orgId).maybeSingle();
+    if (location.error || !location.data) redirect(`${path}?status=unavailable`);
+  }
+  // Código gerado só no servidor; colisão (improvável em 128 bits) gera novo código.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const result = await supabase.from("nfc_plates")
+      .insert({ organization_id: orgId, location_id: locationId, public_code: generatePublicCode() })
+      .select("id").single();
+    if (!result.error) {
+      revalidatePath(path);
+      redirect(`${path}?status=plate-created`);
+    }
+    if (result.error.code === "23505" && result.error.message.includes("nfc_plates_public_code_key")) continue;
+    redirect(`${path}?status=${result.error.code === "23503" ? "unavailable" : "failed"}`);
+  }
+  redirect(`${path}?status=failed`);
 }

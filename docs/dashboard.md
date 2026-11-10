@@ -15,7 +15,7 @@ Implementado em 30/09/2026. O usuário confirmou na revisão da Etapa 07 seleç�
 | `/app/relatorios` | Relatórios |
 | `/app/configuracoes` | Configurações |
 
-Todas mostram somente título e mensagem de implementação futura. Não há métricas, integrações ou dados fictícios. No desktop, navegação lateral; em telas menores, navegação acima do conteúdo, sem menu complexo. Há indicação da página ativa, rótulos nos campos, foco visível e atalho para o conteúdo.
+Desde o incremento 1 da V1 NFC (10/11/2026), `/app/nfc` lista em modo somente leitura as placas da empresa atual; veja [administração](administracao.md). As demais rotas mostram somente título e mensagem de implementação futura. Não há métricas, integrações ou dados fictícios. No desktop, navegação lateral; em telas menores, navegação acima do conteúdo, sem menu complexo. Há indicação da página ativa, rótulos nos campos, foco visível e atalho para o conteúdo.
 
 ## Empresa atual e autorização
 

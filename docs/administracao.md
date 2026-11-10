@@ -1,5 +1,9 @@
 # Administração mínima — Etapas 07 e 10A
 
+## Placas NFC — V1, incremento 1 (10/11/2026)
+
+Em `/admin/empresas/[id]`, a seção Placas NFC lista as placas da empresa (código público, estado, unidade e data) e permite ao ADMIN_ADSCOM cadastrar uma placa, com unidade opcional da mesma empresa. A action revalida ADMIN, empresa e unidade no servidor; o código é gerado só no servidor (`src/lib/nfc/public-code.ts`) e regenerado em colisão. A placa nasce Preparada; campos extras do formulário são ignorados. Não há edição, exclusão, ativação nem exibição de URL pública (domínio pendente). Em `/app/nfc`, o CLIENTE vê somente leitura das placas da empresa atual, com estado vazio explicativo. Cobertura em `scripts/test-admin-nfc-plates-http.mjs` e `scripts/test-nfc-plates-api.mjs`. Migration somente local; ver [supabase](supabase.md).
+
 ## Decisão vigente — Etapa 11C.2.1 (05/10/2026)
 
 A Presença Digital inicial aceita exatamente oito tipos: SITE, WHATSAPP, GOOGLE_BUSINESS_PROFILE, INSTAGRAM, FACEBOOK, TIKTOK, LINKEDIN e YOUTUBE. Labels: Site, WhatsApp, Perfil da Empresa no Google, Instagram, Facebook, TikTok, LinkedIn e YouTube. Todos são cadastros manuais, institucionais ou locais, sem verificação externa, propriedade comprovada, integração, autenticação, sincronização ou monitoramento. Todos usam a mesma validação estrutural HTTPS, sem whitelist de domínio e sem acesso de rede ao destino. Type continua imutável; edição somente de unidade/URL, sem exclusão ou arquivamento.

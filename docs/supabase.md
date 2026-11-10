@@ -1,5 +1,13 @@
 # Etapa 03 — operação e validação da fundação de dados
 
+## V1 NFC — incremento 1: identidade das placas (10/11/2026)
+
+Nova migration `20261109000100_nfc_plates_foundation.sql`, aplicada por `npm run db:migrate` **somente no ambiente local**; permanece pendente no remoto, que segue com as quatro migrations anteriores. `public.nfc_plates`: id UUID, organization_id obrigatório, location_id opcional com FK composta para locations(organization_id, id), public_code, status, created_at e created_by. Código público conforme P7/decisão 8: CHECK de Base64URL canônico de 16 bytes (22 caracteres, último em A/Q/g/w), sensível a caixa e UNIQUE global. Status com CHECK PREPARED/ACTIVE/INACTIVE, default PREPARED. created_by sem FK (default auth.uid()) para sobreviver à exclusão Auth. FKs RESTRICT, UNIQUE (organization_id, id) e índice (organization_id, location_id).
+
+Authenticated recebe SELECT e INSERT(organization_id, location_id, public_code); sem UPDATE/DELETE, portanto id, código, tenant, unidade, estado e autoria são imutáveis e códigos emitidos não são reutilizados. Policies `nfc_plates_select_member_or_admin` e `nfc_plates_insert_admin` (ADMIN_ADSCOM, created_by = auth.uid(), status PREPARED); anônimo sem acesso. Sem SECURITY DEFINER e sem alterar policies existentes. Fora deste incremento: ativação, configuração/modos, menus, URL pública, eventos, desativação e bloqueios.
+
+Validação local: 303/303 pgTAP (5 arquivos), 18/18 unitários, lint, TypeScript e `npm run test:dashboard` (build, HTTP/RLS, API de placas, administração de placas e dashboard) passaram, com remoção das fixtures confirmada.
+
 ## Etapa 11B.2 — fundação local de Presença (03/10/2026)
 
 Nova migration incremental: `20261003000100_digital_channels_foundation.sql`, aplicada por `npm run db:migrate` **somente no ambiente local**, sem reset. Histórico local final: 20260926000100, 20261001000100 e 20261003000100. As duas migrations anteriores permanecem intactas; nenhuma operação no Supabase remoto foi executada nesta etapa.

@@ -6,7 +6,8 @@ import { selectOrganization } from "@/app/(cliente)/app/actions";
 import { createLocation, renameLocation, linkMember, removeMember } from "../../actions";
 import { AdminFeedback } from "../../feedback";
 import { LocationSubmit } from "../../location-submit";
-import { createDigitalChannel, updateDigitalChannel } from "../../actions";
+import { createDigitalChannel, updateDigitalChannel, createNfcPlate } from "../../actions";
+import { plateStatusLabel } from "@/lib/nfc/status";
 import { channelLabels } from "@/lib/admin/validation";
 import { completeList } from "@/lib/admin/complete-list";
 
@@ -27,6 +28,9 @@ export default async function CompanyPage({ params, searchParams }: {
     .eq("organization_id", company.id).order("name").order("id").range(from, to));
   const channels = await completeList((from, to) => supabase.from("digital_channels")
     .select("id, type, location_id, url", { count: "exact" })
+    .eq("organization_id", company.id).order("created_at").order("id").range(from, to));
+  const plates = await completeList((from, to) => supabase.from("nfc_plates")
+    .select("id, location_id, public_code, status, created_at", { count: "exact" })
     .eq("organization_id", company.id).order("created_at").order("id").range(from, to));
   const locationOptions = <><option value="">Institucional — nenhuma unidade</option>{locations.data.map(location =>
     <option key={location.id} value={location.id}>{location.name}</option>)}</>;
@@ -102,6 +106,30 @@ export default async function CompanyPage({ params, searchParams }: {
           <input id="channel-url" name="url" type="url" required aria-describedby="channel-url-help" className="w-full rounded-lg border border-slate-300 px-3 py-2" />
           <p id="channel-url-help" className="text-sm text-slate-600">Use uma URL HTTPS válida, sem espaços ou credenciais, com até 2048 caracteres. Informe o endereço do canal ou perfil correspondente. O cadastro não verifica o destino.</p>
           <LocationSubmit>Cadastrar canal</LocationSubmit>
+        </form>}
+      </section>
+      <section aria-labelledby="nfc-plates" className="mt-8">
+        <h2 id="nfc-plates" className="text-xl font-semibold">Placas NFC</h2>
+        <p className="mt-2 text-sm text-slate-600">Cadastro físico da placa. O código público é gerado pelo sistema e não pode ser alterado. Ativação, modos e endereço público serão disponibilizados em etapas futuras.</p>
+        {plates.error ? <p role="alert" className="mt-4 text-red-700">Não foi possível carregar as placas. Tente novamente.</p>
+          : plates.data.length === 0 ? <p className="mt-4 text-slate-600">Nenhuma placa NFC cadastrada.</p>
+          : <ul className="mt-4 space-y-4">{plates.data.map(plate => {
+            const location = locations.data.find(item => item.id === plate.location_id);
+            return <li key={plate.id} className="rounded-xl border border-slate-200 bg-white p-6">
+              <p className="break-all font-mono font-medium" data-testid="plate-code">{plate.public_code}</p>
+              <p className="mt-2 text-sm">Estado: {plateStatusLabel(plate.status)}</p>
+              <p className="mt-1 break-words text-sm">{plate.location_id === null ? "Sem unidade" : `Unidade — ${location?.name ?? "unidade indisponível"}`}</p>
+              <p className="mt-1 text-sm text-slate-600">Cadastrada em: <time dateTime={plate.created_at}>{new Date(plate.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</time></p>
+            </li>;
+          })}</ul>}
+        {!locations.error && <form action={createNfcPlate.bind(null, company.id)} className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-6">
+          <h3 className="font-medium">Cadastrar placa</h3>
+          <label htmlFor="plate-location" className="block text-sm font-medium">Unidade</label>
+          <select id="plate-location" name="location_id" defaultValue="" className="w-full rounded-lg border border-slate-300 px-3 py-2">
+            <option value="">Sem unidade</option>
+            {locations.data.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}
+          </select>
+          <LocationSubmit>Cadastrar placa</LocationSubmit>
         </form>}
       </section>
       <section aria-labelledby="link-member" className="mt-8 rounded-xl border border-slate-200 bg-white p-6">
