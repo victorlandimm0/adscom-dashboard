@@ -53,7 +53,7 @@ try {
   };
   const anonymous = newClient();
   // Garante que as migrations existem ANTES de criar usuários.
-  sql("select count(*) from public.organizations; select count(*) from public.user_global_roles; select count(*) from public.locations; select count(*) from public.digital_channels; select count(*) from public.nfc_plates;");
+  sql("select count(*) from public.organizations; select count(*) from public.user_global_roles; select count(*) from public.locations; select count(*) from public.digital_channels; select count(*) from public.nfc_plates; select count(*) from public.nfc_plate_configurations;");
   fixturesStarted = true;
   const users = {};
   for (const name of ["a", "b", "multi", "none", "admin", "admin2"]) {
@@ -86,6 +86,12 @@ try {
   await testLocations({ users, orgA, orgB, anonymous });
   const { testNfcPlates } = await import("./test-nfc-plates-api.mjs");
   const { plateA, plateB } = await testNfcPlates({ users, orgA, orgB, anonymous });
+  // Configuracao publicada (RPC unica) sobre as mesmas placas, JWTs e limpeza locais.
+  const { testNfcPlateConfigurations } = await import("./test-nfc-plate-configurations-api.mjs");
+  const { configurePlateDirect } = await import("../src/lib/nfc/plate-configuration.ts");
+  const { plateA2 } = await testNfcPlateConfigurations({ users, orgA, orgB, anonymous, sql });
+  const reconfigure = (user) => configurePlateDirect(users[user].client,
+    { plateId: plateA2.id, baseRevision: 1, idempotencyKey: `cfg-revoked-${user}-${runId}`, destinationUrl: "https://revoked.example.com/" });
   // Exercita as mesmas leituras de papel, vínculo e empresa usadas por /app.
   for (const [name, expected] of [["a", [orgA]], ["b", [orgB]], ["multi", [orgA, orgB]], ["none", []], ["admin", [orgA, orgB]]]) {
     const { client, id: userId } = users[name];
@@ -134,6 +140,8 @@ try {
   assert.deepEqual(success(await a.from("digital_channels").select("*").eq("organization_id", orgA)), []);
   assert.deepEqual(success(await a.from("digital_channels").select("*").eq("id", channelA)), []);
   assert.deepEqual(success(await a.from("nfc_plates").select("id").eq("id", plateA.id)), []);
+  assert.deepEqual(await reconfigure("a"), { status: "ABORTED", reason: "FORBIDDEN" });
+  assert.deepEqual(success(await a.from("nfc_plate_configurations").select("id").eq("organization_id", orgA)), []);
   assert.equal((await a.auth.getSession()).data.session.access_token, tokenBefore); passed("I: revogação efetiva com o mesmo JWT");
   passed("canais N: membership revogado retira acesso inclusive por UUID, com o mesmo JWT");
   assert.equal(success(await users.b.client.from("digital_channels").select("id").eq("id", channelB)).length, 1);
@@ -161,6 +169,8 @@ try {
   assert.deepEqual(success(await admin.from("digital_channels").update({ location_id: null, url: "https://example.test/revoked" }).eq("id", channelA).select("id")), []);
   assert.deepEqual(success(await admin.from("nfc_plates").select("id").in("organization_id", [orgA, orgB])), []);
   forbidden(await admin.from("nfc_plates").insert({ organization_id: orgA, public_code: "AAAAAAAAAAAAAAAAAAAAAA" }));
+  assert.deepEqual(await reconfigure("admin"), { status: "ABORTED", reason: "FORBIDDEN" });
+  assert.deepEqual(success(await admin.from("nfc_plate_configurations").select("id").in("organization_id", [orgA, orgB])), []);
   assert.equal((await admin.auth.getSession()).data.session.access_token, adminTokenBefore);
   passed("Revogação de administrador sem renovar sessão");
 } catch {
@@ -174,7 +184,13 @@ try {
       // Limpeza somente de UUIDs desta execução, no contêiner local fixo.
       const organizations = organizationIds.map(uuidLiteral).join(",");
       const users = userIds.map(uuidLiteral).join(",");
+      // Revisoes sao imutaveis por trigger. Somente nesta transacao local de limpeza, o
+      // proprietario desliga ESSE trigger, zera o ponteiro e remove as revisoes por UUID.
       sql(`begin;
+        alter table public.nfc_plate_configurations disable trigger nfc_plate_configurations_immutable;
+        update public.nfc_plates set current_configuration_id = null, configuration_revision = 0 where organization_id in (${organizations});
+        delete from public.nfc_plate_configurations where organization_id in (${organizations});
+        alter table public.nfc_plate_configurations enable trigger nfc_plate_configurations_immutable;
         delete from public.nfc_plates where organization_id in (${organizations});
         delete from public.digital_channels where organization_id in (${organizations});
         delete from public.locations where organization_id in (${organizations});
@@ -183,6 +199,7 @@ try {
         ${users ? `delete from auth.users where id in (${users});` : ""}
         commit;`);
       assert.equal(sql(`select
+        (select count(*) from public.nfc_plate_configurations where organization_id in (${organizations})) +
         (select count(*) from public.nfc_plates where organization_id in (${organizations})) +
         (select count(*) from public.digital_channels where organization_id in (${organizations})) +
         (select count(*) from public.locations where organization_id in (${organizations})) +
