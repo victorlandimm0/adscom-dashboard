@@ -35,6 +35,7 @@ Next.js com App Router, TypeScript em modo estrito e Tailwind CSS; PostgreSQL, S
 - Aplicar USING e WITH CHECK conforme a operação, impedindo mover registros para outra empresa. FKs compostas devem impedir referências entre empresas em relações futuras.
 - Usuários clientes não podem criar vínculos, conceder papéis nem se promover. Revogações devem ser consultadas no banco, sem depender de papéis desatualizados em JWT.
 - Não usar chave privilegiada em consultas comuns. service_role/secret contorna RLS: restringir a módulos exclusivos do servidor e operações explicitamente autorizadas.
+- O conector Supabase MCP acessa a produção (`nsovxlvnecapembisdbv`, organização empresarial ADSCOM). Somente consultas de leitura estão autorizadas, para análise e desenvolvimento. Escrita remota, migrations, alterações de dados, permissões, Auth ou infraestrutura exigem autorização humana específica para cada operação. Desenvolver e testar preferencialmente no Supabase local.
 - Nunca colocar segredos em NEXT_PUBLIC_*, repositório, logs ou exemplos. A chave publicável não substitui RLS.
 - Não compartilhar cache de dados privados entre usuários/empresas. Começar sem cache compartilhado para consultas autenticadas.
 - Testar isolamento com JWTs de usuários comuns e acesso direto à API, não somente com proprietário do banco ou service_role.
