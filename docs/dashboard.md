@@ -2,7 +2,7 @@
 
 Evolução da Etapa 07: administradores recebem o link Administração e podem abrir uma empresa no Dashboard pela mesma action de seleção. O contexto e o cookie não foram substituídos. `npm run test:dashboard` agora inclui também o fluxo administrativo; consulte [administração](administracao.md). Os limites e resultados da Etapa 06 abaixo são históricos.
 
-Implementado em 30/09/2026. O usuário confirmou na revisão da Etapa 07 seleção, persistência após refresh e revogação de acesso; veja [administração](administracao.md). A interface possui sidebar, cabeçalho com usuário e empresa atual, seleção simples, logout e conteúdo placeholder. Tailwind existente; nenhuma dependência, migration, policy ou funcionalidade de negócio adicionada.
+Implementado em 30/09/2026. O usuário confirmou na revisão da Etapa 07 seleção, persistência após refresh e revogação de acesso; veja [administração](administracao.md). Desde o incremento 3 (10/11/2026), cada placa abre `/app/nfc/[plateId]`, que mostra o destino publicado atual (modo, URL, revisão, data) e permite configurar o modo URL direta em três passos: editar o destino HTTPS → revisar (Server Action `reviewPlateDestination`, que valida com `isHttpsDestination`, lê a revisão base no servidor e gera a chave de idempotência, sem publicar) → confirmar (`publishPlateDestination`, exige `confirmation=confirm` e chama uma única vez `configurePlateDirect` de `src/lib/nfc/plate-configuration.ts`). Sucesso, replay, conflito de revisão, conflito de idempotência e proibição viram mensagens em `?status=`; resultado UNKNOWN volta à mesma revisão (mesma chave) com aviso e só é reenviado por nova confirmação do usuário, sem retentativa automática. Revisões desatualizadas não oferecem confirmação. A interface espelha a Opção A apenas para exibir o formulário (ADMIN_ADSCOM em qualquer estado; CLIENTE somente em placa ACTIVE); a decisão final é do banco. A placa precisa pertencer à empresa atual (senão 404/indisponível). Publicar não ativa a placa e nenhuma URL pública é exibida. O cadastro de placas continua exclusivo do ADMIN_ADSCOM em `/admin`. Regras de fluxo em `src/lib/nfc/plate-configuration-flow.ts` (testes em `tests/nfc-plate-configuration-flow.test.mjs`); cenários HTTP em `scripts/test-nfc-plate-configuration-http.mjs` (`npm run test:dashboard`). `tsconfig.json` passou a aceitar imports com extensão `.ts` (`allowImportingTsExtensions`, com `noEmit`) para que módulos importados entre si rodem também no `node --test`. A interface possui sidebar, cabeçalho com usuário e empresa atual, seleção simples, logout e conteúdo placeholder. Tailwind existente; nenhuma dependência, migration, policy ou funcionalidade de negócio adicionada.
 
 ## Rotas
 
@@ -12,6 +12,7 @@ Implementado em 30/09/2026. O usuário confirmou na revisão da Etapa 07 seleç�
 | `/app/presenca` | Presença |
 | `/app/avaliacoes` | Avaliações |
 | `/app/nfc` | NFC |
+| `/app/nfc/[plateId]` | Placa NFC (configuração do destino) |
 | `/app/relatorios` | Relatórios |
 | `/app/configuracoes` | Configurações |
 

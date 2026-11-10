@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { testAdmin } from "./test-admin-http.mjs";
+import { testNfcPlateConfigurationUi } from "./test-nfc-plate-configuration-http.mjs";
 
 const origin = "http://127.0.0.1:3106";
 const cookieName = "adscom_organization";
@@ -164,6 +165,7 @@ export async function testDashboard({ users, orgA, orgB, key, sql }) {
     console.log("PASS shell: múltiplos vínculos e revogação reavaliados na próxima navegação");
 
     await testAdmin({ users, orgA, orgB, sql, session, login, formFields });
+    await testNfcPlateConfigurationUi({ users, orgA, orgB, sql, session, login, formFields, choose });
 
     await choose(admin, orgB);
     adminPage = await admin.request("/app");
