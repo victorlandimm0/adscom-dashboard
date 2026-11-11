@@ -2,11 +2,13 @@
 // Sem dependências de navegador. Exercita HTML SSR e formulários reais de Server Actions.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { testAdmin } from "./test-admin-http.mjs";
 import { testNfcPlateConfigurationUi } from "./test-nfc-plate-configuration-http.mjs";
 import { testAdminNfcPlateLifecycleUi } from "./test-admin-nfc-plate-lifecycle-http.mjs";
+import { testAdminNfcPlateBlocksUi } from "./test-admin-nfc-plate-blocks-http.mjs";
 
 const origin = "http://127.0.0.1:3106";
 const cookieName = "adscom_organization";
@@ -40,7 +42,9 @@ function session() {
         const pair = header.split(";")[0];
         const split = pair.indexOf("=");
         const name = pair.slice(0, split);
-        if (/max-age=0(?:;|$)/i.test(header)) jar.delete(name);
+        // Como o navegador: Max-Age=0 ou Expires no passado removem o cookie.
+        const expires = header.match(/;\s*expires=([^;]+)/i)?.[1];
+        if (/max-age=0(?:;|$)/i.test(header) || (expires && Date.parse(expires) <= Date.now())) jar.delete(name);
         else jar.set(name, pair.slice(split + 1));
       }
       return { response, html: await response.text() };
@@ -68,7 +72,9 @@ async function login(user) {
 
 export async function testDashboard({ users, orgA, orgB, key, sql }) {
   assert.ok(key.startsWith("sb_publishable_"), "Dashboard exige Publishable Key local");
-  const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key };
+  // Chave da pendência NFC gerada por execução: só existe neste processo e no servidor local de teste.
+  const pendingSecret = randomBytes(32).toString("base64url");
+  const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key, NFC_PENDING_COOKIE_SECRET: pendingSecret };
   // O build também recebe ambiente LOCAL; não sobrescreve .env.local do desenvolvedor.
   const build = spawn(process.execPath, ["node_modules/next/dist/bin/next", "build"], { env, stdio: "ignore", windowsHide: true });
   assert.equal((await once(build, "exit"))[0], 0, "Build local de teste falhou");
@@ -168,6 +174,7 @@ export async function testDashboard({ users, orgA, orgB, key, sql }) {
     await testAdmin({ users, orgA, orgB, sql, session, login, formFields });
     await testNfcPlateConfigurationUi({ users, orgA, orgB, sql, session, login, formFields, choose });
     await testAdminNfcPlateLifecycleUi({ users, orgA, orgB, sql, session, login, formFields });
+    await testAdminNfcPlateBlocksUi({ users, orgA, orgB, sql, session, login, formFields, pendingSecret });
 
     await choose(admin, orgB);
     adminPage = await admin.request("/app");

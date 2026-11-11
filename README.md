@@ -14,7 +14,7 @@ Requisitos: Node **24.14.1** (`.nvmrc`), npm **11.11.0** e, para banco/testes lo
 npm ci
 ```
 
-Copie `.env.example` para `.env.local` somente se o arquivo local ainda não existir. Preencha localmente `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` do mesmo ambiente. O exemplo versionado tem valores vazios; arquivos reais de ambiente são ignorados. Nunca use secret key, service_role ou senha de banco nessas variáveis.
+Copie `.env.example` para `.env.local` somente se o arquivo local ainda não existir. Preencha localmente `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` do mesmo ambiente. O exemplo versionado tem valores vazios; arquivos reais de ambiente são ignorados. Nunca use secret key, service_role ou senha de banco nessas variáveis. Opcional, somente servidor: `NFC_PENDING_COOKIE_SECRET` (32 bytes aleatórios em Base64URL, 43 caracteres; gerar com `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`) habilita a recuperação cifrada de bloqueios com resultado incerto; sem ela, a recuperação fica desativada com segurança. Nunca versionar o valor nem usar prefixo `NEXT_PUBLIC_`.
 
 Para Supabase local, execute `npm run db:start` e obtenha a URL e a Publishable Key locais no Studio/CLI. A inicialização pode baixar imagens e aplicar migrations no primeiro provisionamento; `npm run db:migrate` aplica apenas migrations locais pendentes. Detalhes em [Supabase](docs/supabase.md). Não é necessário login/link da CLI para o ambiente local.
 

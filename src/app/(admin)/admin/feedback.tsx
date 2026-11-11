@@ -1,4 +1,5 @@
 import { activationMessages, isActivationStatus } from "@/lib/nfc/plate-lifecycle-flow";
+import { blockMessages, isBlockStatus } from "@/lib/nfc/plate-blocks-flow";
 
 const messages: Record<string, string> = {
   "channel-created": "Canal cadastrado.",
@@ -26,6 +27,11 @@ export function AdminFeedback({ status }: { status?: string }) {
   if (isActivationStatus(status)) {
     const { text, success } = activationMessages[status];
     return <p role={success ? "status" : "alert"} data-testid="activation-feedback" className={`mb-6 rounded-lg border bg-white p-4 text-sm ${success ? "border-teal-200 text-teal-900" : "border-red-200 text-red-800"}`}>{text}</p>;
+  }
+  // Bloqueio/desbloqueio de seguranca: mensagens proprias, sem repetir o motivo informado.
+  if (isBlockStatus(status)) {
+    const { text, success } = blockMessages[status];
+    return <p role={success ? "status" : "alert"} data-testid="block-feedback" className={`mb-6 rounded-lg border bg-white p-4 text-sm ${success ? "border-teal-200 text-teal-900" : status === "block-unknown" ? "border-amber-300 bg-amber-50 text-amber-900" : "border-red-200 text-red-800"}`}>{text}</p>;
   }
   if (!status || !Object.hasOwn(messages, status)) return null;
   const success = ["created", "linked", "removed", "location-created", "location-updated", "channel-created", "channel-updated", "plate-created"].includes(status);

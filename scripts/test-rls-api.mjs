@@ -53,7 +53,7 @@ try {
   };
   const anonymous = newClient();
   // Garante que as migrations existem ANTES de criar usuários.
-  sql("select count(*) from public.organizations; select count(*) from public.user_global_roles; select count(*) from public.locations; select count(*) from public.digital_channels; select count(*) from public.nfc_plates; select count(*) from public.nfc_plate_configurations; select count(*) from public.nfc_plate_status_transitions;");
+  sql("select count(*) from public.organizations; select count(*) from public.user_global_roles; select count(*) from public.locations; select count(*) from public.digital_channels; select count(*) from public.nfc_plates; select count(*) from public.nfc_plate_configurations; select count(*) from public.nfc_plate_status_transitions; select count(*) from public.nfc_security_blocks;");
   fixturesStarted = true;
   const users = {};
   for (const name of ["a", "b", "multi", "none", "admin", "admin2"]) {
@@ -93,6 +93,9 @@ try {
   // Ativação/reativação (RPC única, exclusiva de ADMIN) com placas próprias nas mesmas empresas.
   const { testNfcPlateLifecycle } = await import("./test-nfc-plate-lifecycle-api.mjs");
   await testNfcPlateLifecycle({ users, orgA, orgB, anonymous, sql });
+  // Bloqueios de segurança (somente ADMIN), concorrência real e integração com a ativação.
+  const { testNfcPlateBlocks } = await import("./test-nfc-plate-blocks-api.mjs");
+  await testNfcPlateBlocks({ users, orgA, orgB, anonymous, sql });
   const reconfigure = (user) => configurePlateDirect(users[user].client,
     { plateId: plateA2.id, baseRevision: 1, idempotencyKey: `cfg-revoked-${user}-${runId}`, destinationUrl: "https://revoked.example.com/" });
   // Exercita as mesmas leituras de papel, vínculo e empresa usadas por /app.
@@ -190,6 +193,9 @@ try {
       // Revisoes sao imutaveis por trigger. Somente nesta transacao local de limpeza, o
       // proprietario desliga ESSE trigger, zera o ponteiro e remove as revisoes por UUID.
       sql(`begin;
+        alter table public.nfc_security_blocks disable trigger nfc_security_blocks_guard;
+        delete from public.nfc_security_blocks where organization_id in (${organizations});
+        alter table public.nfc_security_blocks enable trigger nfc_security_blocks_guard;
         alter table public.nfc_plate_status_transitions disable trigger nfc_plate_status_transitions_immutable;
         delete from public.nfc_plate_status_transitions where organization_id in (${organizations});
         alter table public.nfc_plate_status_transitions enable trigger nfc_plate_status_transitions_immutable;
@@ -205,6 +211,7 @@ try {
         ${users ? `delete from auth.users where id in (${users});` : ""}
         commit;`);
       assert.equal(sql(`select
+        (select count(*) from public.nfc_security_blocks where organization_id in (${organizations})) +
         (select count(*) from public.nfc_plate_status_transitions where organization_id in (${organizations})) +
         (select count(*) from public.nfc_plate_configurations where organization_id in (${organizations})) +
         (select count(*) from public.nfc_plates where organization_id in (${organizations})) +

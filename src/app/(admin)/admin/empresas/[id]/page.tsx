@@ -6,7 +6,11 @@ import { selectOrganization } from "@/app/(cliente)/app/actions";
 import { createLocation, renameLocation, linkMember, removeMember } from "../../actions";
 import { AdminFeedback } from "../../feedback";
 import { LocationSubmit } from "../../location-submit";
-import { createDigitalChannel, updateDigitalChannel, createNfcPlate, reviewPlateActivation, confirmPlateActivation } from "../../actions";
+import { createDigitalChannel, updateDigitalChannel, createNfcPlate, reviewPlateActivation, confirmPlateActivation, blockPlateAction, unblockPlateAction, discardPendingBlock } from "../../actions";
+import { cookies } from "next/headers";
+import { type PendingBlock } from "@/lib/nfc/plate-blocks-flow";
+import { currentPendingBlock, pendingBlockCookie } from "@/lib/nfc/pending-block-cookie";
+import { newBlockKey, newUnblockKey } from "@/lib/nfc/plate-blocks";
 import { NfcSubmit } from "@/app/(cliente)/app/nfc/submit-button";
 import { parseActivationReview } from "@/lib/nfc/plate-lifecycle-flow";
 import { plateStatusLabel } from "@/lib/nfc/status";
@@ -16,12 +20,16 @@ import { completeList } from "@/lib/admin/complete-list";
 export default async function CompanyPage({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { supabase } = await requireAdmin();
+  const { supabase, user } = await requireAdmin();
   const { id } = await params;
   if (!isOrganizationId(id)) notFound();
   const search = await searchParams;
   const status = typeof search.status === "string" ? search.status : undefined;
   const review = parseActivationReview(search);
+  // Pedido de bloqueio com resultado UNKNOWN (cookie HttpOnly cifrado): somente do PROPRIO ADMIN
+  // (requireAdmin acima ja confirmou o papel atual), autentico e dentro da validade. O proxy apaga
+  // cookies invalidos; aqui eles apenas sao ignorados. Nao concede autorizacao: o banco decide.
+  const pending = currentPendingBlock((await cookies()).get(pendingBlockCookie)?.value, user.id);
   const result = await supabase.from("organizations").select("id, name, created_at").eq("id", id).maybeSingle();
   if (result.error) return <p role="alert">Não foi possível carregar a empresa. Tente novamente.</p>;
   if (!result.data) notFound();
@@ -46,6 +54,12 @@ export default async function CompanyPage({ params, searchParams }: {
     if (result.error) destinationsFailed = true;
     else for (const row of result.data) destinations.set(row.id, row.destination_url);
   }
+  // Bloqueio de seguranca vigente por placa (leitura somente para ADMIN, via RLS).
+  const blocks = await completeList((from, to) => supabase.from("nfc_security_blocks")
+    .select("id, plate_id, applied_reason, applied_at, applied_by", { count: "exact" })
+    .eq("organization_id", company.id).eq("target_type", "PLATE").is("released_at", null).order("applied_at").order("id").range(from, to));
+  const openBlocks = new Map((blocks.error ? [] : blocks.data).map(block => [block.plate_id, block]));
+  const companyPending = pending?.organizationId === company.id ? pending : null;
   const locationOptions = <><option value="">Institucional — nenhuma unidade</option>{locations.data.map(location =>
     <option key={location.id} value={location.id}>{location.name}</option>)}</>;
   return (
@@ -132,6 +146,11 @@ export default async function CompanyPage({ params, searchParams }: {
             return <li key={plate.id} className="rounded-xl border border-slate-200 bg-white p-6">
               <p className="break-all font-mono font-medium" data-testid="plate-code">{plate.public_code}</p>
               <p className="mt-2 text-sm">Estado: {plateStatusLabel(plate.status)}</p>
+              <p className="mt-1 text-sm" data-testid="plate-security">
+                Segurança: {blocks.error ? "situação de bloqueio indisponível no momento"
+                  : openBlocks.has(plate.id) ? <span className="rounded-md border border-red-300 bg-red-50 px-2 py-0.5 font-semibold text-red-800">Bloqueada</span>
+                  : "Sem bloqueio"}
+              </p>
               <p className="mt-1 break-words text-sm">{plate.location_id === null ? "Sem unidade" : `Unidade — ${location?.name ?? "unidade indisponível"}`}</p>
               <p className="mt-1 text-sm text-slate-600">Cadastrada em: <time dateTime={plate.created_at}>{new Date(plate.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</time></p>
               <p className="mt-1 break-all text-sm" data-testid="plate-destination">
@@ -140,7 +159,9 @@ export default async function CompanyPage({ params, searchParams }: {
                   : `Destino vigente — ${destinations.get(plate.current_configuration_id) ?? "indisponível"} (revisão ${plate.configuration_revision})`}
               </p>
               <PlateActivation companyId={company.id} plate={plate} destination={plate.current_configuration_id ? destinations.get(plate.current_configuration_id) : undefined}
-                review={review?.plateId === plate.id ? review : null} />
+                review={review?.plateId === plate.id ? review : null} blockState={blocks.error ? "UNAVAILABLE" : openBlocks.has(plate.id) ? "BLOCKED" : null} />
+              {!blocks.error && <PlateSecurity companyId={company.id} plate={plate} block={openBlocks.get(plate.id) ?? null} currentUserId={user.id}
+                pending={companyPending?.plateId === plate.id ? companyPending : null} />}
             </li>;
           })}</ul>}
         {!locations.error && <form action={createNfcPlate.bind(null, company.id)} className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-6">
@@ -194,13 +215,21 @@ export default async function CompanyPage({ params, searchParams }: {
 type PlateRow = { id: string; public_code: string; status: string; configuration_revision: number; current_configuration_id: string | null };
 
 // Ativar (PREPARED) / Reativar (INACTIVE): revisao explicita antes da confirmacao.
-function PlateActivation({ companyId, plate, destination, review }: {
-  companyId: string; plate: PlateRow; destination: string | undefined; review: ReturnType<typeof parseActivationReview>;
+function PlateActivation({ companyId, plate, destination, review, blockState }: {
+  companyId: string; plate: PlateRow; destination: string | undefined; review: ReturnType<typeof parseActivationReview>; blockState: "BLOCKED" | "UNAVAILABLE" | null;
 }) {
   if (plate.status !== "PREPARED" && plate.status !== "INACTIVE") return null;
   const reactivation = plate.status === "INACTIVE";
   const verb = reactivation ? "Reativar" : "Ativar";
   const noun = reactivation ? "reativação" : "ativação";
+  // Placa bloqueada (ou situacao de bloqueio indisponivel): nenhuma acao de ativacao e oferecida.
+  if (blockState) {
+    return <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="activation-blocked-note">
+      {blockState === "BLOCKED"
+        ? `${verb} indisponível: a placa está bloqueada por segurança. O bloqueio é independente do estado operacional; remover o bloqueio não ativa nem reativa a placa.`
+        : `${verb} indisponível no momento: não foi possível confirmar a situação de bloqueio da placa. Atualize a página.`}
+    </p>;
+  }
   if (plate.current_configuration_id === null) {
     return <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="activation-missing-configuration">
       Publique um destino HTTPS válido para esta placa antes da {noun}. Use “Abrir no Dashboard” e acesse NFC.
@@ -222,7 +251,7 @@ function PlateActivation({ companyId, plate, destination, review }: {
           <dt className="font-medium text-slate-600">Destino vigente</dt><dd className="break-all font-mono" data-testid="activation-destination">{destination ?? "indisponível"}</dd>
           <dt className="font-medium text-slate-600">Revisão da configuração</dt><dd data-testid="activation-revision">{plate.configuration_revision}</dd>
         </dl>
-        <p className="mt-3 text-sm text-slate-600">A {noun} muda o estado operacional para Ativa e permite que os clientes da empresa configurem o destino. O endereço público da placa ainda não está disponível. Bloqueios de segurança ainda não são verificados nesta versão.</p>
+        <p className="mt-3 text-sm text-slate-600">A {noun} muda o estado operacional para Ativa e permite que os clientes da empresa configurem o destino. O endereço público da placa ainda não está disponível. O bloqueio de segurança da placa é verificado na confirmação; bloqueio de destinos ainda não existe.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <form action={confirmPlateActivation.bind(null, companyId)}>
             <input type="hidden" name="plate_id" value={plate.id} />
@@ -247,5 +276,63 @@ function PlateActivation({ companyId, plate, destination, review }: {
         <NfcSubmit pendingLabel="Preparando revisão…">{`${verb} placa`}</NfcSubmit>
       </form>
     </div>
+  );
+}
+
+type BlockRow = { id: string; applied_reason: string; applied_at: string; applied_by: string };
+const blockedAt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
+
+// Bloqueio de SEGURANCA, independente do estado operacional. Formulario unico com motivo e
+// confirmacao obrigatoria (E12); em UNKNOWN, reapresenta a MESMA chave e o MESMO motivo.
+function PlateSecurity({ companyId, plate, block, currentUserId, pending }: {
+  companyId: string; plate: PlateRow; block: BlockRow | null; currentUserId: string; pending: PendingBlock | null;
+}) {
+  const operation = pending?.operation ?? (block ? "UNBLOCK" : "BLOCK");
+  const expectedBlockId = pending ? pending.expectedBlockId : block?.id ?? null;
+  const idempotencyKey = pending?.idempotencyKey ?? (operation === "BLOCK" ? newBlockKey() : newUnblockKey());
+  const blocking = operation === "BLOCK";
+  const reasonId = `block-reason-${plate.id}`;
+  return (
+    <section id={`plate-security-${plate.id}`} aria-labelledby={`security-title-${plate.id}`} className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4" data-testid="plate-security-panel">
+      <h3 id={`security-title-${plate.id}`} className="font-medium">Bloqueio de segurança</h3>
+      {block ? (
+        <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]" data-testid="block-details">
+          <dt className="font-medium text-slate-600">Situação</dt><dd className="font-semibold text-red-800">Bloqueada</dd>
+          <dt className="font-medium text-slate-600">Desde</dt><dd><time dateTime={block.applied_at}>{blockedAt.format(new Date(block.applied_at))}</time></dd>
+          <dt className="font-medium text-slate-600">Responsável</dt><dd className="break-all">{block.applied_by === currentUserId ? "Você" : block.applied_by}</dd>
+          <dt className="font-medium text-slate-600">Motivo</dt><dd className="whitespace-pre-wrap break-words" data-testid="block-reason">{block.applied_reason}</dd>
+        </dl>
+      ) : <p className="mt-2 text-sm text-slate-600">Esta placa não tem bloqueio de segurança vigente.</p>}
+      {pending && (
+        <div role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="block-unknown">
+          <p>Não foi possível confirmar se o {blocking ? "bloqueio" : "desbloqueio"} foi concluído. Confira a situação acima. Se ela ainda não mudou, confirme novamente: a mesma chave e o mesmo motivo são reaproveitados e nunca criam dois registros.</p>
+          <form action={discardPendingBlock.bind(null, companyId)} className="mt-2">
+            <button type="submit" className="min-h-11 rounded-lg border border-amber-300 bg-white px-3 py-2 font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-teal-700">Descartar pendência</button>
+          </form>
+        </div>
+      )}
+      <details className="mt-3" open={pending !== null}>
+        <summary className="min-h-11 cursor-pointer py-2 font-medium text-teal-800 focus-visible:outline-2 focus-visible:outline-teal-700">{blocking ? "Bloquear placa" : "Remover bloqueio"}</summary>
+        <form action={(blocking ? blockPlateAction : unblockPlateAction).bind(null, companyId)} className="mt-2 space-y-3">
+          <input type="hidden" name="plate_id" value={plate.id} />
+          <input type="hidden" name="idempotency_key" value={idempotencyKey} />
+          {!blocking && <input type="hidden" name="expected_block_id" value={expectedBlockId ?? ""} />}
+          <label htmlFor={reasonId} className="block text-sm font-medium">Motivo {blocking ? "do bloqueio" : "da remoção"}</label>
+          <textarea id={reasonId} name="reason" required minLength={10} maxLength={500} rows={3} defaultValue={pending?.reason ?? ""}
+            aria-describedby={`${reasonId}-help ${reasonId}-effects`} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-teal-700" />
+          <p id={`${reasonId}-help`} className="text-sm text-slate-600">Entre 10 e 500 caracteres. Descreva o motivo operacional sem dados pessoais (nome, telefone, e-mail ou documento). Visível somente para a equipe ADSCOM.</p>
+          <p id={`${reasonId}-effects`} className="text-sm text-slate-700" data-testid="block-effects">
+            {blocking
+              ? `Efeitos: a placa não poderá ser ativada nem reativada e não será atendida publicamente enquanto bloqueada. O estado operacional (${plateStatusLabel(plate.status)}) não muda.`
+              : `Efeitos: remove o bloqueio de segurança. A placa não é ativada nem reativada; o estado operacional (${plateStatusLabel(plate.status)}) não muda.`}
+          </p>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="confirmation" value="confirm" required className="mt-1 h-4 w-4" />
+            <span>{blocking ? "Confirmo o bloqueio de segurança desta placa." : "Confirmo a remoção do bloqueio de segurança desta placa."}</span>
+          </label>
+          <NfcSubmit pendingLabel="Confirmando…">{pending ? "Confirmar novamente" : blocking ? "Bloquear placa" : "Remover bloqueio"}</NfcSubmit>
+        </form>
+      </details>
+    </section>
   );
 }

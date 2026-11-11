@@ -4,7 +4,7 @@ import type { RpcClient } from "./plate-configuration.ts";
 // Ativacao (PREPARED -> ACTIVE) e reativacao (INACTIVE -> ACTIVE) de placas. Uso exclusivo do
 // servidor com o cliente Supabase da sessao (JWT do proprio usuario). Identidade, papel e
 // organizacao NUNCA sao enviados: o banco os deriva. Uma chamada = uma transacao (RPC unica).
-// Bloqueios ainda NAO sao verificados pela RPC (mecanismo inexistente; dependencia D1).
+// Bloqueio de seguranca de PLACA e verificado pela RPC (PT423); bloqueio de DESTINO ainda nao existe (D1).
 export const activatePlateRpc = "nfc_activate_plate";
 
 export type ActivationSourceStatus = "PREPARED" | "INACTIVE";
@@ -17,7 +17,7 @@ export type ActivatePlateRequest = {
 };
 
 export type ActivationAbortReason =
-  | "INVALID_REQUEST" | "FORBIDDEN" | "STALE_STATE" | "PRECONDITION_FAILED" | "IDEMPOTENCY_CONFLICT"
+  | "INVALID_REQUEST" | "FORBIDDEN" | "STALE_STATE" | "PRECONDITION_FAILED" | "BLOCKED" | "IDEMPOTENCY_CONFLICT"
   | "INCONSISTENT" | "ISOLATION_UNAVAILABLE" | "TRANSACTION_ABORTED";
 
 // CONFIRMED: banco confirmou. ABORTED: banco/PostgREST respondeu erro (transacao desfeita).
@@ -51,6 +51,7 @@ const sqlStateReasons: Record<string, ActivationAbortReason> = {
   "42501": "FORBIDDEN",
   PT409: "STALE_STATE", // estado/revisao mudou ou placa ja ativa; HTTP 409, nunca retentado
   PT422: "PRECONDITION_FAILED", // sem configuracao vigente utilizavel
+  PT423: "BLOCKED", // placa com bloqueio de seguranca vigente (incremento 5)
   "40001": "STALE_STATE", // so chega aqui se o PostgREST esgotar suas retentativas
   "23505": "IDEMPOTENCY_CONFLICT",
   "22023": "INVALID_REQUEST",

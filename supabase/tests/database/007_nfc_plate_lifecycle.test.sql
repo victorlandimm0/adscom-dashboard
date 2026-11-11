@@ -69,8 +69,10 @@ select ok((select prosecdef and pg_get_userbyid(proowner)='nfc_lifecycle_owner' 
 select ok((select not prosecdef and proconfig @> array['default_transaction_isolation=serializable']
   from pg_proc where oid='public.nfc_activate_plate(uuid,text,bigint,text)'::regprocedure),'Wrapper INVOKER declara SERIALIZABLE');
 select ok(not exists (select 1 from pg_proc where pronamespace='nfc_private'::regnamespace and prosrc ~ '40001'),'Nenhum 40001 manual (PostgREST retentaria)');
-select ok((select prosrc ~ 'BLOQUEIOS NAO VERIFICADOS' from pg_proc where oid='nfc_private.activate_plate(uuid,text,bigint,text)'::regprocedure),
-  'Lacuna de bloqueios declarada no corpo (D1): dependencia obrigatoria');
+-- Incremento 5: bloqueio de PLACA verificado na transacao; bloqueio de DESTINO continua pendente (D1).
+select ok((select prosrc ~ 'plate_has_open_block' and prosrc ~ 'PT423' and prosrc ~ 'BLOQUEIOS DE DESTINO NAO VERIFICADOS'
+  from pg_proc where oid='nfc_private.activate_plate(uuid,text,bigint,text)'::regprocedure),
+  'Bloqueio de placa verificado; lacuna de bloqueio de destino declarada no corpo (D1)');
 
 -- ===== ADMIN: ativacao, idempotencia, conflitos e precondicoes =====
 set local request.jwt.claims = '{"sub":"17000000-0000-4000-8000-000000000003","role":"authenticated"}';

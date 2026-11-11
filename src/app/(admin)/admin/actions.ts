@@ -9,6 +9,10 @@ import { generatePublicCode } from "@/lib/nfc/public-code";
 import { activatePlate, isActivatePlateRequest, isActivationSourceStatus, newActivationKey } from "@/lib/nfc/plate-lifecycle";
 import { activationReviewSearch, activationStatusFor } from "@/lib/nfc/plate-lifecycle-flow";
 import { readBaseRevision } from "@/lib/nfc/plate-configuration-flow";
+import { cookies } from "next/headers";
+import { blockPlate, isBlockPlateRequest, isUnblockPlateRequest, isValidBlockReason, normalizeBlockReason, unblockPlate } from "@/lib/nfc/plate-blocks";
+import { blockStatusFor, type PendingBlock } from "@/lib/nfc/plate-blocks-flow";
+import { clearedPendingCookieOptions, pendingBlockCookie, pendingCookieOptions, readPendingCookieKey, sealPendingBlock } from "@/lib/nfc/pending-block-cookie";
 
 export async function createOrganization(formData: FormData): Promise<void> {
   const { supabase } = await requireAdmin();
@@ -208,4 +212,73 @@ export async function confirmPlateActivation(organizationId: string, formData: F
   revalidatePath(path);
   revalidatePath("/app/nfc", "layout");
   redirect(`${path}?status=${activationStatusFor(result)}`);
+}
+
+// Bloqueio/desbloqueio de SEGURANCA (somente ADMIN_ADSCOM). Formulario unico com confirmacao
+// obrigatoria (E12). O motivo nunca vai para a URL nem para mensagens; em resultado UNKNOWN o
+// pedido (mesma chave e mesmo motivo normalizado) fica em cookie HttpOnly CIFRADO (AES-256-GCM),
+// vinculado ao ADMIN e com validade verificada no servidor. Sem chave valida, nao ha pendencia.
+async function plateForBlock(organizationId: string, rawPlateId: FormDataEntryValue | null) {
+  const context = await channelContext(organizationId);
+  if (!isOrganizationId(rawPlateId)) redirect(`${context.path}?status=block-invalid`);
+  const plate = await context.supabase.from("nfc_plates").select("id")
+    .eq("id", rawPlateId).eq("organization_id", context.organizationId).maybeSingle();
+  if (plate.error || !plate.data) redirect(`${context.path}?status=unavailable`);
+  return { ...context, plateId: plate.data.id };
+}
+
+async function settleBlock(path: string, plateId: string, pending: PendingBlock, result: Awaited<ReturnType<typeof blockPlate>>) {
+  const store = await cookies();
+  if (result.status === "UNKNOWN") {
+    const key = readPendingCookieKey();
+    const { user } = await requireAdmin();
+    // Sem chave valida a recuperacao automatica fica indisponivel; o banco continua impedindo
+    // duplicidade (um bloqueio aberto por placa; desbloqueio exige o episodio exato).
+    if (key) store.set(pendingBlockCookie, sealPendingBlock(pending, user.id, Date.now(), key), pendingCookieOptions());
+    else store.set(pendingBlockCookie, "", clearedPendingCookieOptions());
+    redirect(`${path}?status=block-unknown#plate-security-${plateId}`);
+  }
+  // Resultado definitivo: a pendencia (se houver) deixa de ser necessaria.
+  store.set(pendingBlockCookie, "", clearedPendingCookieOptions());
+  revalidatePath(path);
+  redirect(`${path}?status=${blockStatusFor(result, pending.operation)}`);
+}
+
+function readReason(formData: FormData): string | null {
+  const raw = formData.get("reason");
+  if (typeof raw !== "string") return null;
+  const reason = normalizeBlockReason(raw);
+  return isValidBlockReason(reason) ? reason : null;
+}
+
+export async function blockPlateAction(organizationId: string, formData: FormData): Promise<void> {
+  const { supabase, organizationId: orgId, plateId, path } = await plateForBlock(organizationId, formData.get("plate_id"));
+  if (formData.get("confirmation") !== "confirm") redirect(`${path}?status=block-confirmation-required`);
+  const reason = readReason(formData);
+  if (!reason) redirect(`${path}?status=block-invalid-reason`);
+  const request = { plateId, idempotencyKey: String(formData.get("idempotency_key") ?? ""), reason };
+  if (!isBlockPlateRequest(request) || !request.idempotencyKey.startsWith("blk-")) redirect(`${path}?status=block-invalid`);
+  const result = await blockPlate(supabase, request);
+  await settleBlock(path, plateId, { operation: "BLOCK", organizationId: orgId, plateId, expectedBlockId: null,
+    idempotencyKey: request.idempotencyKey, reason }, result);
+}
+
+export async function unblockPlateAction(organizationId: string, formData: FormData): Promise<void> {
+  const { supabase, organizationId: orgId, plateId, path } = await plateForBlock(organizationId, formData.get("plate_id"));
+  if (formData.get("confirmation") !== "confirm") redirect(`${path}?status=block-confirmation-required`);
+  const reason = readReason(formData);
+  if (!reason) redirect(`${path}?status=block-invalid-reason`);
+  const request = { plateId, expectedBlockId: String(formData.get("expected_block_id") ?? ""),
+    idempotencyKey: String(formData.get("idempotency_key") ?? ""), reason };
+  if (!isUnblockPlateRequest(request) || !request.idempotencyKey.startsWith("ubk-")) redirect(`${path}?status=block-invalid`);
+  const result = await unblockPlate(supabase, request);
+  await settleBlock(path, plateId, { operation: "UNBLOCK", organizationId: orgId, plateId, expectedBlockId: request.expectedBlockId,
+    idempotencyKey: request.idempotencyKey, reason }, result);
+}
+
+// Descartar a pendencia UNKNOWN (nao altera o banco; apenas deixa de oferecer a reconciliacao).
+export async function discardPendingBlock(organizationId: string): Promise<void> {
+  const { path } = await channelContext(organizationId);
+  (await cookies()).set(pendingBlockCookie, "", clearedPendingCookieOptions());
+  redirect(path);
 }
