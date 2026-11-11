@@ -6,6 +6,9 @@ import { requireAdmin } from "@/lib/admin/access";
 import { readCompanyName, readMembership, readChannelType, readChannelUrl, readChannelLocation } from "@/lib/admin/validation";
 import { isOrganizationId } from "@/lib/organizations/selection";
 import { generatePublicCode } from "@/lib/nfc/public-code";
+import { activatePlate, isActivatePlateRequest, isActivationSourceStatus, newActivationKey } from "@/lib/nfc/plate-lifecycle";
+import { activationReviewSearch, activationStatusFor } from "@/lib/nfc/plate-lifecycle-flow";
+import { readBaseRevision } from "@/lib/nfc/plate-configuration-flow";
 
 export async function createOrganization(formData: FormData): Promise<void> {
   const { supabase } = await requireAdmin();
@@ -168,4 +171,41 @@ export async function createNfcPlate(organizationId: string, formData: FormData)
     redirect(`${path}?status=${result.error.code === "23503" ? "unavailable" : "failed"}`);
   }
   redirect(`${path}?status=failed`);
+}
+
+// Ativacao/reativacao (ADMIN_ADSCOM). A placa precisa pertencer a empresa da URL vinculada;
+// IDs do formulario nao autorizam. Banco revalida papel, estado e configuracao na transacao.
+async function plateForActivation(organizationId: string, rawPlateId: FormDataEntryValue | null) {
+  const context = await channelContext(organizationId);
+  if (!isOrganizationId(rawPlateId)) redirect(`${context.path}?status=activation-invalid`);
+  const plate = await context.supabase.from("nfc_plates").select("id, status, configuration_revision, current_configuration_id")
+    .eq("id", rawPlateId).eq("organization_id", context.organizationId).maybeSingle();
+  if (plate.error || !plate.data) redirect(`${context.path}?status=unavailable`);
+  return { ...context, plate: plate.data };
+}
+
+// Passo 1: revisao. NAO altera nada; le estado e revisao da configuracao no servidor.
+export async function reviewPlateActivation(organizationId: string, formData: FormData): Promise<void> {
+  const { plate, path } = await plateForActivation(organizationId, formData.get("plate_id"));
+  if (!isActivationSourceStatus(plate.status)) redirect(`${path}?status=activation-not-eligible`);
+  if (plate.current_configuration_id === null) redirect(`${path}?status=activation-precondition`);
+  redirect(path + activationReviewSearch({ plateId: plate.id, expectedStatus: plate.status,
+    baseConfigurationRevision: plate.configuration_revision, idempotencyKey: newActivationKey() }) + "#activation-review");
+}
+
+// Passo 2: confirmacao explicita. Uma chamada, sem retentativa automatica.
+export async function confirmPlateActivation(organizationId: string, formData: FormData): Promise<void> {
+  const { supabase, plate, path } = await plateForActivation(organizationId, formData.get("plate_id"));
+  if (formData.get("confirmation") !== "confirm") redirect(`${path}?status=activation-confirmation-required`);
+  const request = { plateId: plate.id, expectedStatus: formData.get("expected_status"),
+    baseConfigurationRevision: readBaseRevision(formData.get("base_configuration_revision")) ?? -1,
+    idempotencyKey: String(formData.get("idempotency_key") ?? "") };
+  if (!isActivatePlateRequest(request)) redirect(`${path}?status=activation-invalid`);
+  const result = await activatePlate(supabase, request);
+  // Resultado incerto: volta a MESMA revisao (mesma chave). Reenviar so com nova confirmacao;
+  // o banco reconhece a chave e nunca cria duas transicoes.
+  if (result.status === "UNKNOWN") redirect(path + activationReviewSearch(request, true) + "#activation-review");
+  revalidatePath(path);
+  revalidatePath("/app/nfc", "layout");
+  redirect(`${path}?status=${activationStatusFor(result)}`);
 }

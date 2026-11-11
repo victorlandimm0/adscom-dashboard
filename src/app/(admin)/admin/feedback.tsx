@@ -1,3 +1,5 @@
+import { activationMessages, isActivationStatus } from "@/lib/nfc/plate-lifecycle-flow";
+
 const messages: Record<string, string> = {
   "channel-created": "Canal cadastrado.",
   "channel-updated": "Canal atualizado.",
@@ -20,6 +22,11 @@ const messages: Record<string, string> = {
 };
 
 export function AdminFeedback({ status }: { status?: string }) {
+  // Ativacao/reativacao de placas: mensagens do proprio fluxo (sem promessa de URL publica).
+  if (isActivationStatus(status)) {
+    const { text, success } = activationMessages[status];
+    return <p role={success ? "status" : "alert"} data-testid="activation-feedback" className={`mb-6 rounded-lg border bg-white p-4 text-sm ${success ? "border-teal-200 text-teal-900" : "border-red-200 text-red-800"}`}>{text}</p>;
+  }
   if (!status || !Object.hasOwn(messages, status)) return null;
   const success = ["created", "linked", "removed", "location-created", "location-updated", "channel-created", "channel-updated", "plate-created"].includes(status);
   return <p role={success ? "status" : "alert"} className={`mb-6 rounded-lg border bg-white p-4 text-sm ${success ? "border-teal-200 text-teal-900" : "border-red-200 text-red-800"}`}>{messages[status]}</p>;

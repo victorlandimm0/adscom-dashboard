@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { testAdmin } from "./test-admin-http.mjs";
 import { testNfcPlateConfigurationUi } from "./test-nfc-plate-configuration-http.mjs";
+import { testAdminNfcPlateLifecycleUi } from "./test-admin-nfc-plate-lifecycle-http.mjs";
 
 const origin = "http://127.0.0.1:3106";
 const cookieName = "adscom_organization";
@@ -166,6 +167,7 @@ export async function testDashboard({ users, orgA, orgB, key, sql }) {
 
     await testAdmin({ users, orgA, orgB, sql, session, login, formFields });
     await testNfcPlateConfigurationUi({ users, orgA, orgB, sql, session, login, formFields, choose });
+    await testAdminNfcPlateLifecycleUi({ users, orgA, orgB, sql, session, login, formFields });
 
     await choose(admin, orgB);
     adminPage = await admin.request("/app");

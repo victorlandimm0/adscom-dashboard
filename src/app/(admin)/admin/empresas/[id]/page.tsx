@@ -6,18 +6,22 @@ import { selectOrganization } from "@/app/(cliente)/app/actions";
 import { createLocation, renameLocation, linkMember, removeMember } from "../../actions";
 import { AdminFeedback } from "../../feedback";
 import { LocationSubmit } from "../../location-submit";
-import { createDigitalChannel, updateDigitalChannel, createNfcPlate } from "../../actions";
+import { createDigitalChannel, updateDigitalChannel, createNfcPlate, reviewPlateActivation, confirmPlateActivation } from "../../actions";
+import { NfcSubmit } from "@/app/(cliente)/app/nfc/submit-button";
+import { parseActivationReview } from "@/lib/nfc/plate-lifecycle-flow";
 import { plateStatusLabel } from "@/lib/nfc/status";
 import { channelLabels } from "@/lib/admin/validation";
 import { completeList } from "@/lib/admin/complete-list";
 
 export default async function CompanyPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ status?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { supabase } = await requireAdmin();
   const { id } = await params;
   if (!isOrganizationId(id)) notFound();
-  const { status } = await searchParams;
+  const search = await searchParams;
+  const status = typeof search.status === "string" ? search.status : undefined;
+  const review = parseActivationReview(search);
   const result = await supabase.from("organizations").select("id, name, created_at").eq("id", id).maybeSingle();
   if (result.error) return <p role="alert">Não foi possível carregar a empresa. Tente novamente.</p>;
   if (!result.data) notFound();
@@ -30,8 +34,18 @@ export default async function CompanyPage({ params, searchParams }: {
     .select("id, type, location_id, url", { count: "exact" })
     .eq("organization_id", company.id).order("created_at").order("id").range(from, to));
   const plates = await completeList((from, to) => supabase.from("nfc_plates")
-    .select("id, location_id, public_code, status, created_at", { count: "exact" })
+    .select("id, location_id, public_code, status, created_at, configuration_revision, current_configuration_id", { count: "exact" })
     .eq("organization_id", company.id).order("created_at").order("id").range(from, to));
+  // Destino vigente de cada placa (somente a revisao apontada pela placa), em lotes.
+  const destinations = new Map<string, string>();
+  let destinationsFailed = false;
+  const currentIds = plates.error ? [] : plates.data.flatMap(plate => plate.current_configuration_id ? [plate.current_configuration_id] : []);
+  for (let index = 0; index < currentIds.length && !destinationsFailed; index += 100) {
+    const result = await supabase.from("nfc_plate_configurations").select("id, destination_url")
+      .eq("organization_id", company.id).in("id", currentIds.slice(index, index + 100));
+    if (result.error) destinationsFailed = true;
+    else for (const row of result.data) destinations.set(row.id, row.destination_url);
+  }
   const locationOptions = <><option value="">Institucional — nenhuma unidade</option>{locations.data.map(location =>
     <option key={location.id} value={location.id}>{location.name}</option>)}</>;
   return (
@@ -110,7 +124,7 @@ export default async function CompanyPage({ params, searchParams }: {
       </section>
       <section aria-labelledby="nfc-plates" className="mt-8">
         <h2 id="nfc-plates" className="text-xl font-semibold">Placas NFC</h2>
-        <p className="mt-2 text-sm text-slate-600">Cadastro físico da placa. O código público é gerado pelo sistema e não pode ser alterado. Ativação, modos e endereço público serão disponibilizados em etapas futuras.</p>
+        <p className="mt-2 text-sm text-slate-600">Cadastro físico da placa. O código público é gerado pelo sistema e não pode ser alterado. A ativação exige um destino HTTPS publicado e revisão explícita. O endereço público da placa ainda não está disponível.</p>
         {plates.error ? <p role="alert" className="mt-4 text-red-700">Não foi possível carregar as placas. Tente novamente.</p>
           : plates.data.length === 0 ? <p className="mt-4 text-slate-600">Nenhuma placa NFC cadastrada.</p>
           : <ul className="mt-4 space-y-4">{plates.data.map(plate => {
@@ -120,6 +134,13 @@ export default async function CompanyPage({ params, searchParams }: {
               <p className="mt-2 text-sm">Estado: {plateStatusLabel(plate.status)}</p>
               <p className="mt-1 break-words text-sm">{plate.location_id === null ? "Sem unidade" : `Unidade — ${location?.name ?? "unidade indisponível"}`}</p>
               <p className="mt-1 text-sm text-slate-600">Cadastrada em: <time dateTime={plate.created_at}>{new Date(plate.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</time></p>
+              <p className="mt-1 break-all text-sm" data-testid="plate-destination">
+                {plate.current_configuration_id === null ? "Nenhum destino publicado"
+                  : destinationsFailed ? "Destino indisponível no momento"
+                  : `Destino vigente — ${destinations.get(plate.current_configuration_id) ?? "indisponível"} (revisão ${plate.configuration_revision})`}
+              </p>
+              <PlateActivation companyId={company.id} plate={plate} destination={plate.current_configuration_id ? destinations.get(plate.current_configuration_id) : undefined}
+                review={review?.plateId === plate.id ? review : null} />
             </li>;
           })}</ul>}
         {!locations.error && <form action={createNfcPlate.bind(null, company.id)} className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-6">
@@ -167,5 +188,64 @@ export default async function CompanyPage({ params, searchParams }: {
         )}
       </section>
     </>
+  );
+}
+
+type PlateRow = { id: string; public_code: string; status: string; configuration_revision: number; current_configuration_id: string | null };
+
+// Ativar (PREPARED) / Reativar (INACTIVE): revisao explicita antes da confirmacao.
+function PlateActivation({ companyId, plate, destination, review }: {
+  companyId: string; plate: PlateRow; destination: string | undefined; review: ReturnType<typeof parseActivationReview>;
+}) {
+  if (plate.status !== "PREPARED" && plate.status !== "INACTIVE") return null;
+  const reactivation = plate.status === "INACTIVE";
+  const verb = reactivation ? "Reativar" : "Ativar";
+  const noun = reactivation ? "reativação" : "ativação";
+  if (plate.current_configuration_id === null) {
+    return <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="activation-missing-configuration">
+      Publique um destino HTTPS válido para esta placa antes da {noun}. Use “Abrir no Dashboard” e acesse NFC.
+    </p>;
+  }
+  const stale = review !== null && (review.expectedStatus !== plate.status || review.baseConfigurationRevision !== plate.configuration_revision);
+  if (review && !stale) {
+    return (
+      <section id="activation-review" aria-labelledby={`activation-title-${plate.id}`} className="mt-4 rounded-lg border border-teal-200 bg-slate-50 p-4" data-testid="activation-review">
+        <h3 id={`activation-title-${plate.id}`} className="font-medium">Revisar {noun}</h3>
+        {review.unknown && (
+          <p role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="activation-unknown">
+            Não foi possível confirmar se a {noun} foi concluída. Confira o estado da placa. Se ele ainda não mudou, confirme novamente: a mesma operação é reaproveitada e nunca cria duas transições.
+          </p>
+        )}
+        <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-[12rem_minmax(0,1fr)]">
+          <dt className="font-medium text-slate-600">Placa</dt><dd className="break-all font-mono" data-testid="activation-plate-code">{plate.public_code}</dd>
+          <dt className="font-medium text-slate-600">Estado</dt><dd>{plateStatusLabel(plate.status)} → Ativa</dd>
+          <dt className="font-medium text-slate-600">Destino vigente</dt><dd className="break-all font-mono" data-testid="activation-destination">{destination ?? "indisponível"}</dd>
+          <dt className="font-medium text-slate-600">Revisão da configuração</dt><dd data-testid="activation-revision">{plate.configuration_revision}</dd>
+        </dl>
+        <p className="mt-3 text-sm text-slate-600">A {noun} muda o estado operacional para Ativa e permite que os clientes da empresa configurem o destino. O endereço público da placa ainda não está disponível. Bloqueios de segurança ainda não são verificados nesta versão.</p>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <form action={confirmPlateActivation.bind(null, companyId)}>
+            <input type="hidden" name="plate_id" value={plate.id} />
+            <input type="hidden" name="expected_status" value={review.expectedStatus} />
+            <input type="hidden" name="base_configuration_revision" value={review.baseConfigurationRevision} />
+            <input type="hidden" name="idempotency_key" value={review.idempotencyKey} />
+            <input type="hidden" name="confirmation" value="confirm" />
+            <NfcSubmit pendingLabel="Confirmando…">{review.unknown ? "Confirmar novamente" : `Confirmar ${noun}`}</NfcSubmit>
+          </form>
+          <Link href={`/admin/empresas/${companyId}`} prefetch={false} className="min-h-11 rounded-lg border border-slate-200 bg-white px-4 py-2 font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-teal-700">Cancelar</Link>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <div className="mt-4">
+      {stale && <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-white p-3 text-sm text-red-800" data-testid="activation-stale-review">
+        O estado ou a configuração desta placa mudou desde a revisão. Revise novamente.
+      </p>}
+      <form action={reviewPlateActivation.bind(null, companyId)}>
+        <input type="hidden" name="plate_id" value={plate.id} />
+        <NfcSubmit pendingLabel="Preparando revisão…">{`${verb} placa`}</NfcSubmit>
+      </form>
+    </div>
   );
 }
