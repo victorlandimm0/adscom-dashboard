@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { RpcClient } from "./plate-configuration.ts";
+import { isHttpsDestination, type RpcClient } from "./plate-configuration.ts";
 
 // Bloqueio/desbloqueio de SEGURANCA de placas (somente ADMIN_ADSCOM). Uso exclusivo do servidor
 // com o cliente Supabase da sessao. Identidade, papel e organizacao nunca sao enviados.
@@ -37,7 +37,7 @@ export type BlockAbortReason =
 // UNKNOWN: rede/timeout/resposta inverificavel; reconciliar reenviando o MESMO pedido (mesma
 // chave e mesmo motivo), por acao explicita do usuario. Nunca ha retentativa automatica.
 export type BlockResult =
-  | { status: "CONFIRMED"; outcome: "COMMITTED" | "IDEMPOTENT_REPLAY"; blockId: string; released: boolean }
+  | { status: "CONFIRMED"; outcome: "COMMITTED" | "IDEMPOTENT_REPLAY"; blockId: string; released: boolean; affectedPlatesAtApply?: number }
   | { status: "ABORTED"; reason: BlockAbortReason }
   | { status: "UNKNOWN"; reason: "COMMIT_UNKNOWN" };
 
@@ -117,4 +117,60 @@ export async function unblockPlate(client: RpcClient, request: UnblockPlateReque
   if (!response) return { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" };
   if (response.error) return classifyBlockError(response.error);
   return classifyBlockData(response.data, request, "UNBLOCK");
+}
+
+// ===== Bloqueio de DESTINO (incremento 6): URL canonica, comparacao exata, dentro da organizacao =====
+export const blockDestinationRpc = "nfc_block_destination";
+export const unblockDestinationRpc = "nfc_unblock_destination";
+
+export type BlockDestinationRequest = { organizationId: string; destinationUrl: string; idempotencyKey: string; reason: string };
+export type UnblockDestinationRequest = { organizationId: string; expectedBlockId: string; idempotencyKey: string; reason: string };
+
+export function isBlockDestinationRequest(value: unknown): value is BlockDestinationRequest {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return typeof r.organizationId === "string" && uuidPattern.test(r.organizationId) && isHttpsDestination(r.destinationUrl)
+    && typeof r.idempotencyKey === "string" && idempotencyKeyPattern.test(r.idempotencyKey) && isValidBlockReason(r.reason);
+}
+
+export function isUnblockDestinationRequest(value: unknown): value is UnblockDestinationRequest {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return typeof r.organizationId === "string" && uuidPattern.test(r.organizationId)
+    && typeof r.expectedBlockId === "string" && uuidPattern.test(r.expectedBlockId)
+    && typeof r.idempotencyKey === "string" && idempotencyKeyPattern.test(r.idempotencyKey) && isValidBlockReason(r.reason);
+}
+
+export function newDestinationBlockKey(): string { return `dbk-${randomUUID()}`; }
+export function newDestinationUnblockKey(): string { return `dub-${randomUUID()}`; }
+
+export function classifyDestinationBlockData(data: unknown, request: { organizationId: string; expectedBlockId?: string }, operation: "BLOCK" | "UNBLOCK"): BlockResult {
+  const unknown = { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" } as const;
+  if (!data || typeof data !== "object") return unknown;
+  const d = data as { outcome?: unknown; block?: Record<string, unknown> };
+  const block = d.block;
+  if ((d.outcome !== "COMMITTED" && d.outcome !== "IDEMPOTENT_REPLAY") || !block) return unknown;
+  if (typeof block.id !== "string" || block.organizationId !== request.organizationId || block.targetType !== "DESTINATION"
+    || typeof block.released !== "boolean" || !Number.isSafeInteger(block.affectedPlatesAtApply) || (block.affectedPlatesAtApply as number) < 0) return unknown;
+  if (operation === "UNBLOCK" && (block.id !== request.expectedBlockId || block.released !== true)) return unknown;
+  if (operation === "BLOCK" && d.outcome === "COMMITTED" && block.released !== false) return unknown;
+  return { status: "CONFIRMED", outcome: d.outcome, blockId: block.id, released: block.released, affectedPlatesAtApply: block.affectedPlatesAtApply as number };
+}
+
+export async function blockDestination(client: RpcClient, request: BlockDestinationRequest): Promise<BlockResult> {
+  if (!isBlockDestinationRequest(request)) return { status: "ABORTED", reason: "INVALID_REQUEST" }; // nada enviado
+  const response = await call(client, blockDestinationRpc, { organization_id: request.organizationId, destination_url: request.destinationUrl,
+    idempotency_key: request.idempotencyKey, reason: request.reason });
+  if (!response) return { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" };
+  if (response.error) return classifyBlockError(response.error);
+  return classifyDestinationBlockData(response.data, request, "BLOCK");
+}
+
+export async function unblockDestination(client: RpcClient, request: UnblockDestinationRequest): Promise<BlockResult> {
+  if (!isUnblockDestinationRequest(request)) return { status: "ABORTED", reason: "INVALID_REQUEST" };
+  const response = await call(client, unblockDestinationRpc, { organization_id: request.organizationId, expected_block_id: request.expectedBlockId,
+    idempotency_key: request.idempotencyKey, reason: request.reason });
+  if (!response) return { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" };
+  if (response.error) return classifyBlockError(response.error);
+  return classifyDestinationBlockData(response.data, request, "UNBLOCK");
 }

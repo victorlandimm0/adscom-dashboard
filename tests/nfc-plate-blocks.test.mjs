@@ -90,7 +90,7 @@ test("fluxo administrativo: status, mensagens sem motivo e pendência UNKNOWN pr
   }
   for (const [status, message] of Object.entries(blockMessages)) {
     assert.equal(isBlockStatus(status), true);
-    assert.equal(message.success, ["block-applied", "block-released", "block-replayed"].includes(status), status);
+    assert.equal(message.success, ["block-applied", "block-released", "block-replayed", "destination-block-applied", "destination-block-released"].includes(status), status);
     assert.doesNotMatch(message.text, /redireciona|encaminha/i);
   }
   assert.equal(isBlockStatus("toString"), false);
@@ -113,5 +113,5 @@ test("ativação: PT423 vira BLOCKED e mensagem própria, sem alterar os demais 
   assert.deepEqual(classifyActivationError({ code: "PT409" }), { status: "ABORTED", reason: "STALE_STATE" });
   assert.equal(activationStatusFor({ status: "ABORTED", reason: "BLOCKED" }), "activation-blocked");
   assert.equal(activationMessages["activation-blocked"].success, false);
-  assert.match(activationMessages["activation-blocked"].text, /bloqueada por segurança/);
+  assert.match(activationMessages["activation-blocked"].text, /bloqueado por segurança/);
 });

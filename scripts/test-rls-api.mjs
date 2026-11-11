@@ -96,6 +96,9 @@ try {
   // Bloqueios de segurança (somente ADMIN), concorrência real e integração com a ativação.
   const { testNfcPlateBlocks } = await import("./test-nfc-plate-blocks-api.mjs");
   await testNfcPlateBlocks({ users, orgA, orgB, anonymous, sql });
+  // Bloqueios de destino (incremento 6): contrato F3, F5, concorrência e isolamento.
+  const { testNfcDestinationBlocks } = await import("./test-nfc-destination-blocks-api.mjs");
+  await testNfcDestinationBlocks({ users, orgA, orgB, anonymous, sql });
   const reconfigure = (user) => configurePlateDirect(users[user].client,
     { plateId: plateA2.id, baseRevision: 1, idempotencyKey: `cfg-revoked-${user}-${runId}`, destinationUrl: "https://revoked.example.com/" });
   // Exercita as mesmas leituras de papel, vínculo e empresa usadas por /app.

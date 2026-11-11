@@ -11,7 +11,7 @@ export function canConfigurePlate({ isAdmin, status }: { isAdmin: boolean; statu
 
 export type ConfigurationStatus =
   | "published" | "replayed" | "revision-conflict" | "idempotency-conflict" | "forbidden"
-  | "not-allowed" | "invalid-destination" | "confirmation-required" | "unavailable" | "failed";
+  | "not-allowed" | "invalid-destination" | "confirmation-required" | "unavailable" | "failed" | "destination-blocked";
 
 export function configurationStatusFor(result: Exclude<ConfigurationResult, { status: "UNKNOWN" }>): ConfigurationStatus {
   if (result.status === "CONFIRMED") return result.outcome === "COMMITTED" ? "published" : "replayed";
@@ -20,6 +20,7 @@ export function configurationStatusFor(result: Exclude<ConfigurationResult, { st
     case "IDEMPOTENCY_CONFLICT": return "idempotency-conflict";
     case "FORBIDDEN": return "forbidden";
     case "INVALID_REQUEST": return "invalid-destination";
+    case "DESTINATION_BLOCKED": return "destination-blocked";
     default: return "failed";
   }
 }
@@ -34,6 +35,8 @@ export const configurationMessages: Record<ConfigurationStatus, { text: string; 
   "invalid-destination": { text: "Informe um endereço HTTPS completo e válido, com o domínio em letras minúsculas e a barra após o domínio (por exemplo, https://www.exemplo.com.br/), sem espaços, porta, credenciais ou #.", success: false },
   "confirmation-required": { text: "Confirme a publicação para continuar.", success: false },
   unavailable: { text: "Placa indisponível nesta empresa. Atualize a página.", success: false },
+  // Mensagem aprovada para o CLIENTE: nunca revela motivo, autoria ou detalhes do bloqueio.
+  "destination-blocked": { text: "Destino indisponível por segurança.", success: false },
   failed: { text: "Não foi possível publicar. Nenhuma alteração foi confirmada; tente novamente.", success: false },
 };
 

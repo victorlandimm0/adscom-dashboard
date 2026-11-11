@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { isPendingBlock, type PendingBlock } from "./plate-blocks-flow.ts";
+import { isAnyPendingBlock, type AnyPendingBlock } from "./plate-blocks-flow.ts";
 
 // Pendencia de bloqueio/desbloqueio com resultado UNKNOWN, protegida por AES-256-GCM.
 // O cookie e apenas conveniencia de reconciliacao: NUNCA autoriza nada. O banco continua
@@ -16,10 +16,13 @@ const version = "v1";
 const associatedData = Buffer.from("adscom-nfc-pending-block:v1", "utf8");
 const nonceBytes = 12;
 const tagBytes = 16;
-const maxCookieLength = 3800;
+// F9: limite do VALOR cifrado (cerca de 3.890 bytes com nome e atributos, abaixo dos 4.096 garantidos
+// pela RFC 6265). Verificado apos a cifragem; acima dele nada e gravado (reconciliacao manual).
+export const pendingCookieMaxValueLength = 3800;
+const maxCookieLength = pendingCookieMaxValueLength;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export type SealedPendingBlock = PendingBlock & { userId: string; issuedAt: number };
+export type SealedPendingBlock = AnyPendingBlock & { userId: string; issuedAt: number };
 export type OpenedPendingBlock =
   | { status: "VALID"; pending: SealedPendingBlock }
   | { status: "INVALID" | "EXPIRED" | "FUTURE" | "OTHER_USER" };
@@ -36,16 +39,25 @@ export function readPendingCookieKey(raw: string | undefined = process.env.NFC_P
 }
 
 function isSealedPendingBlock(value: unknown): value is SealedPendingBlock {
-  if (!isPendingBlock(value)) return false;
+  if (!isAnyPendingBlock(value)) return false;
   const v = value as Record<string, unknown>;
   return typeof v.userId === "string" && uuidPattern.test(v.userId)
     && typeof v.issuedAt === "number" && Number.isSafeInteger(v.issuedAt) && v.issuedAt > 0;
 }
 
 // Cifra com nonce aleatorio de 96 bits por operacao. Formato: "v1." + base64url(nonce | cifra | tag).
-export function sealPendingBlock(pending: PendingBlock, userId: string, now: number, key: Buffer): string {
-  const payload: SealedPendingBlock = { operation: pending.operation, organizationId: pending.organizationId, plateId: pending.plateId,
-    expectedBlockId: pending.expectedBlockId, idempotencyKey: pending.idempotencyKey, reason: pending.reason, userId, issuedAt: now };
+// Copia somente os campos conhecidos de cada tipo de pendencia (nada extra e cifrado).
+function pick(pending: AnyPendingBlock): AnyPendingBlock {
+  if ("target" in pending) {
+    return { target: "DESTINATION", operation: pending.operation, organizationId: pending.organizationId, destinationUrl: pending.destinationUrl,
+      expectedBlockId: pending.expectedBlockId, idempotencyKey: pending.idempotencyKey, reason: pending.reason };
+  }
+  return { operation: pending.operation, organizationId: pending.organizationId, plateId: pending.plateId,
+    expectedBlockId: pending.expectedBlockId, idempotencyKey: pending.idempotencyKey, reason: pending.reason };
+}
+
+export function sealPendingBlock(pending: AnyPendingBlock, userId: string, now: number, key: Buffer): string {
+  const payload = { ...pick(pending), userId, issuedAt: now } as SealedPendingBlock;
   if (key.length !== 32 || !isSealedPendingBlock(payload)) throw new Error("invalid pending block");
   const nonce = randomBytes(nonceBytes);
   const cipher = createCipheriv("aes-256-gcm", key, nonce, { authTagLength: tagBytes });
@@ -75,8 +87,14 @@ export function openPendingBlock(value: string, key: Buffer, userId: string, now
   if (parsed.userId !== userId) return { status: "OTHER_USER" };
   if (parsed.issuedAt > now + pendingFutureToleranceMs) return { status: "FUTURE" };
   if (now - parsed.issuedAt > pendingBlockMaxAgeSeconds * 1000) return { status: "EXPIRED" };
-  const { operation, organizationId, plateId, expectedBlockId, idempotencyKey, reason } = parsed;
-  return { status: "VALID", pending: { operation, organizationId, plateId, expectedBlockId, idempotencyKey, reason, userId: parsed.userId, issuedAt: parsed.issuedAt } };
+  return { status: "VALID", pending: { ...pick(parsed), userId: parsed.userId, issuedAt: parsed.issuedAt } as SealedPendingBlock };
+}
+
+// Cifra e devolve o valor somente se couber no limite (F9); null = nao gravar (reconciliacao manual).
+// Nunca trunca nem grava valor incompleto.
+export function sealPendingBlockWithinLimit(pending: AnyPendingBlock, userId: string, now: number, key: Buffer): string | null {
+  const sealed = sealPendingBlock(pending, userId, now, key);
+  return sealed.length <= pendingCookieMaxValueLength ? sealed : null;
 }
 
 // Pendencia utilizavel pelo usuario informado, agora (chave do ambiente e relogio do servidor).

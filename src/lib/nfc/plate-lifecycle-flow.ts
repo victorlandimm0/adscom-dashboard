@@ -31,7 +31,7 @@ export const activationMessages: Record<ActivationStatus, { text: string; succes
   "activation-replayed": { text: "Esta ativação já havia sido concluída. Nada foi duplicado.", success: true },
   "activation-stale": { text: "O estado ou a configuração da placa mudou desde a revisão. Confira os dados atuais e revise novamente.", success: false },
   "activation-precondition": { text: "A placa precisa de um destino HTTPS válido publicado antes da ativação.", success: false },
-  "activation-blocked": { text: "A placa está bloqueada por segurança e não pode ser ativada ou reativada. Remover o bloqueio não ativa a placa.", success: false },
+  "activation-blocked": { text: "A placa ou o seu destino vigente está bloqueado por segurança, e a placa não pode ser ativada ou reativada. Remover o bloqueio não ativa a placa.", success: false },
   "activation-key-conflict": { text: "Esta confirmação já foi usada para outra operação. Revise novamente antes de confirmar.", success: false },
   "activation-forbidden": { text: "Você não tem permissão para ativar esta placa.", success: false },
   "activation-not-eligible": { text: "Somente placas Preparadas ou Inativas podem ser ativadas.", success: false },

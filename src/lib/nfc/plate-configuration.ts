@@ -15,7 +15,7 @@ export type ConfigurePlateDirectRequest = {
 
 export type ConfigurationAbortReason =
   | "INVALID_REQUEST" | "FORBIDDEN" | "REVISION_CONFLICT" | "IDEMPOTENCY_CONFLICT"
-  | "INCONSISTENT" | "ISOLATION_UNAVAILABLE" | "TRANSACTION_ABORTED";
+  | "INCONSISTENT" | "ISOLATION_UNAVAILABLE" | "TRANSACTION_ABORTED" | "DESTINATION_BLOCKED";
 
 // CONFIRMED: banco confirmou. ABORTED: banco/PostgREST respondeu erro (transacao desfeita).
 // UNKNOWN: timeout, rede ou resposta inverificavel. Nunca e falha definitiva: reenviar o
@@ -42,6 +42,8 @@ export function isHttpsDestination(value: unknown): value is string {
   if (/[^\x21-\x7E]/.test(value) || /[\\#]/.test(value)) return false;
   if (/%(?![0-9A-F]{2})/.test(value) || /%(0[0-9a-f]|1[0-9a-f]|7f|25|2f|5c)/i.test(value)) return false;
   if (/\/\.\.?(\/|\?|$)/.test(value)) return false;
+  // F3: nao reservado codificado (ALPHA, DIGIT, - . _ ~) e equivalente ao literal; recusado (mesmo contrato do banco).
+  if (/%(3[0-9]|4[1-9A-F]|5[0-9A]|6[1-9A-F]|7[0-9A]|2D|2E|5F|7E)/.test(value)) return false;
   const host = match[1];
   if (host.length > 253) return false;
   const labels = host.split(".");
@@ -70,6 +72,7 @@ const sqlStateReasons: Record<string, ConfigurationAbortReason> = {
   "40001": "REVISION_CONFLICT", // so chega aqui se o PostgREST esgotar suas retentativas
   "23505": "IDEMPOTENCY_CONFLICT",
   "22023": "INVALID_REQUEST",
+  PT423: "DESTINATION_BLOCKED", // destino com bloqueio de seguranca vigente (incremento 6)
   "23514": "INCONSISTENT",
   "23503": "INCONSISTENT",
   "55000": "ISOLATION_UNAVAILABLE",

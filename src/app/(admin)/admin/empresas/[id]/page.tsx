@@ -6,11 +6,11 @@ import { selectOrganization } from "@/app/(cliente)/app/actions";
 import { createLocation, renameLocation, linkMember, removeMember } from "../../actions";
 import { AdminFeedback } from "../../feedback";
 import { LocationSubmit } from "../../location-submit";
-import { createDigitalChannel, updateDigitalChannel, createNfcPlate, reviewPlateActivation, confirmPlateActivation, blockPlateAction, unblockPlateAction, discardPendingBlock } from "../../actions";
+import { createDigitalChannel, updateDigitalChannel, createNfcPlate, reviewPlateActivation, confirmPlateActivation, blockPlateAction, unblockPlateAction, discardPendingBlock, blockDestinationAction, unblockDestinationAction } from "../../actions";
 import { cookies } from "next/headers";
-import { type PendingBlock } from "@/lib/nfc/plate-blocks-flow";
+import { type PendingBlock, type PendingDestinationBlock } from "@/lib/nfc/plate-blocks-flow";
 import { currentPendingBlock, pendingBlockCookie } from "@/lib/nfc/pending-block-cookie";
-import { newBlockKey, newUnblockKey } from "@/lib/nfc/plate-blocks";
+import { newBlockKey, newDestinationBlockKey, newDestinationUnblockKey, newUnblockKey } from "@/lib/nfc/plate-blocks";
 import { NfcSubmit } from "@/app/(cliente)/app/nfc/submit-button";
 import { parseActivationReview } from "@/lib/nfc/plate-lifecycle-flow";
 import { plateStatusLabel } from "@/lib/nfc/status";
@@ -60,6 +60,22 @@ export default async function CompanyPage({ params, searchParams }: {
     .eq("organization_id", company.id).eq("target_type", "PLATE").is("released_at", null).order("applied_at").order("id").range(from, to));
   const openBlocks = new Map((blocks.error ? [] : blocks.data).map(block => [block.plate_id, block]));
   const companyPending = pending?.organizationId === company.id ? pending : null;
+  const platePending: PendingBlock | null = companyPending && !("target" in companyPending) ? companyPending : null;
+  const destinationPending: PendingDestinationBlock | null = companyPending && "target" in companyPending ? companyPending : null;
+  // Bloqueios de DESTINO (incremento 6): abertos e os 20 encerramentos mais recentes (somente ADMIN, via RLS).
+  const openDestinationBlocks = await completeList((from, to) => supabase.from("nfc_security_blocks")
+    .select("id, destination_url, applied_reason, applied_at, applied_by, affected_plates_at_apply", { count: "exact" })
+    .eq("organization_id", company.id).eq("target_type", "DESTINATION").is("released_at", null)
+    .order("applied_at").order("id").range(from, to));
+  const releasedDestinationBlocks = await supabase.from("nfc_security_blocks")
+    .select("id, destination_url, applied_reason, applied_at, applied_by, affected_plates_at_apply, released_reason, released_at, released_by")
+    .eq("organization_id", company.id).eq("target_type", "DESTINATION").not("released_at", "is", null)
+    .order("released_at", { ascending: false }).order("id").limit(20);
+  const blockedDestinations = new Set((openDestinationBlocks.error ? [] : openDestinationBlocks.data).map(block => block.destination_url));
+  const destinationBlocksFailed = Boolean(openDestinationBlocks.error) || destinationsFailed;
+  const currentDestinationOf = (plate: { current_configuration_id: string | null }) =>
+    plate.current_configuration_id ? destinations.get(plate.current_configuration_id) : undefined;
+  const platesUsing = (url: string) => plates.error ? [] : plates.data.filter(plate => currentDestinationOf(plate) === url);
   const locationOptions = <><option value="">Institucional — nenhuma unidade</option>{locations.data.map(location =>
     <option key={location.id} value={location.id}>{location.name}</option>)}</>;
   return (
@@ -159,9 +175,12 @@ export default async function CompanyPage({ params, searchParams }: {
                   : `Destino vigente — ${destinations.get(plate.current_configuration_id) ?? "indisponível"} (revisão ${plate.configuration_revision})`}
               </p>
               <PlateActivation companyId={company.id} plate={plate} destination={plate.current_configuration_id ? destinations.get(plate.current_configuration_id) : undefined}
-                review={review?.plateId === plate.id ? review : null} blockState={blocks.error ? "UNAVAILABLE" : openBlocks.has(plate.id) ? "BLOCKED" : null} />
+                review={review?.plateId === plate.id ? review : null}
+                blockState={blocks.error || (plate.current_configuration_id !== null && destinationBlocksFailed) ? "UNAVAILABLE"
+                  : openBlocks.has(plate.id) ? "BLOCKED"
+                  : blockedDestinations.has(currentDestinationOf(plate) ?? "") ? "DESTINATION_BLOCKED" : null} />
               {!blocks.error && <PlateSecurity companyId={company.id} plate={plate} block={openBlocks.get(plate.id) ?? null} currentUserId={user.id}
-                pending={companyPending?.plateId === plate.id ? companyPending : null} />}
+                pending={platePending?.plateId === plate.id ? platePending : null} />}
             </li>;
           })}</ul>}
         {!locations.error && <form action={createNfcPlate.bind(null, company.id)} className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-6">
@@ -174,6 +193,9 @@ export default async function CompanyPage({ params, searchParams }: {
           <LocationSubmit>Cadastrar placa</LocationSubmit>
         </form>}
       </section>
+      <DestinationBlocks companyId={company.id} currentUserId={user.id} pending={destinationPending}
+        failed={destinationBlocksFailed} open={openDestinationBlocks.error ? [] : openDestinationBlocks.data}
+        released={releasedDestinationBlocks.error ? null : releasedDestinationBlocks.data} platesUsing={platesUsing} />
       <section aria-labelledby="link-member" className="mt-8 rounded-xl border border-slate-200 bg-white p-6">
         <h2 id="link-member" className="text-xl font-semibold">Vincular usuário existente</h2>
         <p id="user-help" className="mt-2 text-sm text-slate-600">Informe o UUID de um usuário já cadastrado no Supabase Auth. O vínculo terá papel CLIENTE; nenhuma conta será criada.</p>
@@ -216,7 +238,7 @@ type PlateRow = { id: string; public_code: string; status: string; configuration
 
 // Ativar (PREPARED) / Reativar (INACTIVE): revisao explicita antes da confirmacao.
 function PlateActivation({ companyId, plate, destination, review, blockState }: {
-  companyId: string; plate: PlateRow; destination: string | undefined; review: ReturnType<typeof parseActivationReview>; blockState: "BLOCKED" | "UNAVAILABLE" | null;
+  companyId: string; plate: PlateRow; destination: string | undefined; review: ReturnType<typeof parseActivationReview>; blockState: "BLOCKED" | "DESTINATION_BLOCKED" | "UNAVAILABLE" | null;
 }) {
   if (plate.status !== "PREPARED" && plate.status !== "INACTIVE") return null;
   const reactivation = plate.status === "INACTIVE";
@@ -227,6 +249,8 @@ function PlateActivation({ companyId, plate, destination, review, blockState }: 
     return <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="activation-blocked-note">
       {blockState === "BLOCKED"
         ? `${verb} indisponível: a placa está bloqueada por segurança. O bloqueio é independente do estado operacional; remover o bloqueio não ativa nem reativa a placa.`
+        : blockState === "DESTINATION_BLOCKED"
+        ? `${verb} indisponível: o destino vigente desta placa está bloqueado por segurança nesta empresa. Publique outro destino ou remova o bloqueio do destino; isso não ativa a placa.`
         : `${verb} indisponível no momento: não foi possível confirmar a situação de bloqueio da placa. Atualize a página.`}
     </p>;
   }
@@ -332,6 +356,96 @@ function PlateSecurity({ companyId, plate, block, currentUserId, pending }: {
           </label>
           <NfcSubmit pendingLabel="Confirmando…">{pending ? "Confirmar novamente" : blocking ? "Bloquear placa" : "Remover bloqueio"}</NfcSubmit>
         </form>
+      </details>
+    </section>
+  );
+}
+
+type DestinationBlockRow = { id: string; destination_url: string | null; applied_reason: string; applied_at: string; applied_by: string; affected_plates_at_apply: number | null };
+type ReleasedDestinationBlockRow = DestinationBlockRow & { released_reason: string | null; released_at: string | null; released_by: string | null };
+
+// Bloqueios de DESTINO na empresa (incremento 6). URL canonica com comparacao exata; nao bloqueia
+// dominio. Formulario unico com motivo e confirmacao; em UNKNOWN, mesma chave e mesmo motivo.
+function DestinationBlocks({ companyId, currentUserId, pending, failed, open, released, platesUsing }: {
+  companyId: string; currentUserId: string; pending: PendingDestinationBlock | null; failed: boolean;
+  open: DestinationBlockRow[]; released: ReleasedDestinationBlockRow[] | null; platesUsing: (url: string) => PlateRow[];
+}) {
+  const who = (id: string | null) => id === currentUserId ? "Você" : id ?? "—";
+  const blockPending = pending?.operation === "BLOCK" ? pending : null;
+  return (
+    <section id="destination-blocks" aria-labelledby="destination-blocks-title" className="mt-8" data-testid="destination-blocks">
+      <h2 id="destination-blocks-title" className="text-xl font-semibold">Destinos bloqueados</h2>
+      <p className="mt-2 text-sm text-slate-600">Bloqueio de segurança de uma URL exata nesta empresa. Não altera o estado das placas nem as configurações publicadas; placas com este destino vigente não podem ser ativadas nem reativadas, e o destino não pode ser publicado enquanto bloqueado. Variações de URL (outro caminho, parâmetro ou barra final) são destinos diferentes.</p>
+      {failed && <p role="alert" className="mt-4 text-red-700">Não foi possível carregar os destinos bloqueados. Tente novamente.</p>}
+      {pending && (
+        <div role="alert" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="destination-block-unknown">
+          <p>Não foi possível confirmar se o {pending.operation === "BLOCK" ? "bloqueio" : "desbloqueio"} do destino foi concluído. Confira a lista abaixo. Se ela ainda não mudou, confirme novamente: a mesma chave e o mesmo motivo são reaproveitados e nunca criam dois registros.</p>
+          <form action={discardPendingBlock.bind(null, companyId)} className="mt-2">
+            <button type="submit" className="min-h-11 rounded-lg border border-amber-300 bg-white px-3 py-2 font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-teal-700">Descartar pendência</button>
+          </form>
+        </div>
+      )}
+      {!failed && (open.length === 0 ? <p className="mt-4 text-slate-600" data-testid="destination-blocks-empty">Nenhum destino bloqueado.</p> : (
+        <ul className="mt-4 space-y-4">{open.map(block => {
+          const affected = platesUsing(block.destination_url ?? "");
+          const unblockPending = pending?.operation === "UNBLOCK" && pending.expectedBlockId === block.id ? pending : null;
+          const reasonId = `destination-unblock-reason-${block.id}`;
+          return <li key={block.id} className="rounded-xl border border-red-200 bg-white p-6" data-testid="destination-block">
+            <p className="break-all font-mono font-medium" data-testid="destination-block-url">{block.destination_url}</p>
+            <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-[14rem_minmax(0,1fr)]">
+              <dt className="font-medium text-slate-600">Bloqueado desde</dt><dd><time dateTime={block.applied_at}>{blockedAt.format(new Date(block.applied_at))}</time></dd>
+              <dt className="font-medium text-slate-600">Responsável</dt><dd className="break-all">{who(block.applied_by)}</dd>
+              <dt className="font-medium text-slate-600">Motivo</dt><dd className="whitespace-pre-wrap break-words" data-testid="destination-block-reason">{block.applied_reason}</dd>
+              <dt className="font-medium text-slate-600">Placas afetadas no bloqueio</dt><dd data-testid="destination-block-affected-at-apply">{block.affected_plates_at_apply}</dd>
+              <dt className="font-medium text-slate-600">Placas com este destino agora</dt>
+              <dd data-testid="destination-block-affected-now">{affected.length === 0 ? "Nenhuma" : affected.map(plate => `${plate.public_code} (${plateStatusLabel(plate.status)})`).join(", ")}</dd>
+            </dl>
+            <details className="mt-3" open={unblockPending !== null}>
+              <summary className="min-h-11 cursor-pointer py-2 font-medium text-teal-800 focus-visible:outline-2 focus-visible:outline-teal-700">Remover bloqueio do destino</summary>
+              <form action={unblockDestinationAction.bind(null, companyId)} className="mt-2 space-y-3">
+                <input type="hidden" name="expected_block_id" value={block.id} />
+                <input type="hidden" name="idempotency_key" value={unblockPending?.idempotencyKey ?? newDestinationUnblockKey()} />
+                <label htmlFor={reasonId} className="block text-sm font-medium">Motivo da remoção</label>
+                <textarea id={reasonId} name="reason" required minLength={10} maxLength={500} rows={3} defaultValue={unblockPending?.reason ?? ""}
+                  aria-describedby={`${reasonId}-help`} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-teal-700" />
+                <p id={`${reasonId}-help`} className="text-sm text-slate-600">Entre 10 e 500 caracteres, sem dados pessoais. Efeitos: o destino volta a poder ser publicado e usado na ativação; nenhuma placa é ativada ou reativada.</p>
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" name="confirmation" value="confirm" required className="mt-1 h-4 w-4" />
+                  <span>Confirmo a remoção do bloqueio deste destino.</span>
+                </label>
+                <NfcSubmit pendingLabel="Confirmando…">{unblockPending ? "Confirmar novamente" : "Remover bloqueio do destino"}</NfcSubmit>
+              </form>
+            </details>
+          </li>;
+        })}</ul>
+      ))}
+      <form action={blockDestinationAction.bind(null, companyId)} className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-6" data-testid="destination-block-form">
+        <h3 className="font-medium">Bloquear destino</h3>
+        <input type="hidden" name="idempotency_key" value={blockPending?.idempotencyKey ?? newDestinationBlockKey()} />
+        <label htmlFor="destination-block-url" className="block text-sm font-medium">URL do destino</label>
+        <input id="destination-block-url" name="destination_url" type="url" inputMode="url" required maxLength={2048} autoComplete="off" spellCheck={false}
+          defaultValue={blockPending?.destinationUrl ?? ""} aria-describedby="destination-block-url-help" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        <p id="destination-block-url-help" className="text-sm text-slate-600">URL HTTPS exata, no formato canônico: domínio em minúsculas, barra após o domínio, sem porta, credenciais, # ou caracteres comuns codificados.</p>
+        <label htmlFor="destination-block-reason" className="block text-sm font-medium">Motivo do bloqueio</label>
+        <textarea id="destination-block-reason" name="reason" required minLength={10} maxLength={500} rows={3} defaultValue={blockPending?.reason ?? ""}
+          aria-describedby="destination-block-effects" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-teal-700" />
+        <p id="destination-block-effects" className="text-sm text-slate-600">Entre 10 e 500 caracteres, sem dados pessoais. Efeitos: placas desta empresa com este destino vigente não poderão ser ativadas nem reativadas e o destino não poderá ser publicado; estados e configurações existentes não mudam.</p>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="confirmation" value="confirm" required className="mt-1 h-4 w-4" />
+          <span>Confirmo o bloqueio de segurança deste destino nesta empresa.</span>
+        </label>
+        <NfcSubmit pendingLabel="Confirmando…">{blockPending ? "Confirmar novamente" : "Bloquear destino"}</NfcSubmit>
+      </form>
+      <details className="mt-4 rounded-xl border border-slate-200 bg-white p-6" data-testid="destination-block-history">
+        <summary className="min-h-11 cursor-pointer py-2 font-medium text-teal-800 focus-visible:outline-2 focus-visible:outline-teal-700">Histórico de encerramentos (20 mais recentes)</summary>
+        {released === null ? <p role="alert" className="mt-2 text-sm text-red-700">Não foi possível carregar o histórico.</p>
+          : released.length === 0 ? <p className="mt-2 text-sm text-slate-600">Nenhum bloqueio de destino encerrado.</p>
+          : <ul className="mt-2 space-y-3">{released.map(block => (
+            <li key={block.id} className="border-t border-slate-100 pt-3 text-sm">
+              <p className="break-all font-mono">{block.destination_url}</p>
+              <p className="mt-1 text-slate-600">Bloqueado em <time dateTime={block.applied_at}>{blockedAt.format(new Date(block.applied_at))}</time> por {who(block.applied_by)} ({block.affected_plates_at_apply} placa(s) afetada(s)): <span className="whitespace-pre-wrap break-words">{block.applied_reason}</span></p>
+              <p className="mt-1 text-slate-600">Removido em {block.released_at ? <time dateTime={block.released_at}>{blockedAt.format(new Date(block.released_at))}</time> : "—"} por {who(block.released_by)}: <span className="whitespace-pre-wrap break-words">{block.released_reason}</span></p>
+            </li>))}</ul>}
       </details>
     </section>
   );

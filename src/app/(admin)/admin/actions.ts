@@ -10,9 +10,10 @@ import { activatePlate, isActivatePlateRequest, isActivationSourceStatus, newAct
 import { activationReviewSearch, activationStatusFor } from "@/lib/nfc/plate-lifecycle-flow";
 import { readBaseRevision } from "@/lib/nfc/plate-configuration-flow";
 import { cookies } from "next/headers";
-import { blockPlate, isBlockPlateRequest, isUnblockPlateRequest, isValidBlockReason, normalizeBlockReason, unblockPlate } from "@/lib/nfc/plate-blocks";
-import { blockStatusFor, type PendingBlock } from "@/lib/nfc/plate-blocks-flow";
-import { clearedPendingCookieOptions, pendingBlockCookie, pendingCookieOptions, readPendingCookieKey, sealPendingBlock } from "@/lib/nfc/pending-block-cookie";
+import { blockDestination, blockPlate, isBlockDestinationRequest, isBlockPlateRequest, isUnblockDestinationRequest, isUnblockPlateRequest, isValidBlockReason, normalizeBlockReason, unblockDestination, unblockPlate } from "@/lib/nfc/plate-blocks";
+import { blockStatusFor, type AnyPendingBlock } from "@/lib/nfc/plate-blocks-flow";
+import { isHttpsDestination } from "@/lib/nfc/plate-configuration";
+import { clearedPendingCookieOptions, pendingBlockCookie, pendingCookieOptions, readPendingCookieKey, sealPendingBlockWithinLimit } from "@/lib/nfc/pending-block-cookie";
 
 export async function createOrganization(formData: FormData): Promise<void> {
   const { supabase } = await requireAdmin();
@@ -227,21 +228,27 @@ async function plateForBlock(organizationId: string, rawPlateId: FormDataEntryVa
   return { ...context, plateId: plate.data.id };
 }
 
-async function settleBlock(path: string, plateId: string, pending: PendingBlock, result: Awaited<ReturnType<typeof blockPlate>>) {
+async function settleBlock(path: string, anchor: string, pending: AnyPendingBlock, result: Awaited<ReturnType<typeof blockPlate>>) {
   const store = await cookies();
+  const target = "target" in pending ? "DESTINATION" : "PLATE";
   if (result.status === "UNKNOWN") {
     const key = readPendingCookieKey();
     const { user } = await requireAdmin();
-    // Sem chave valida a recuperacao automatica fica indisponivel; o banco continua impedindo
-    // duplicidade (um bloqueio aberto por placa; desbloqueio exige o episodio exato).
-    if (key) store.set(pendingBlockCookie, sealPendingBlock(pending, user.id, Date.now(), key), pendingCookieOptions());
-    else store.set(pendingBlockCookie, "", clearedPendingCookieOptions());
-    redirect(`${path}?status=block-unknown#plate-security-${plateId}`);
+    // F9: cifra e confere o tamanho REAL do valor. Sem chave valida ou acima do limite, nada e gravado
+    // (sem truncar): reconciliacao manual. O banco continua impedindo duplicidade (um bloqueio aberto
+    // por alvo; desbloqueio exige o episodio exato).
+    const sealed = key ? sealPendingBlockWithinLimit(pending, user.id, Date.now(), key) : null;
+    if (sealed) {
+      store.set(pendingBlockCookie, sealed, pendingCookieOptions());
+      redirect(`${path}?status=block-unknown#${anchor}`);
+    }
+    store.set(pendingBlockCookie, "", clearedPendingCookieOptions());
+    redirect(`${path}?status=block-unknown-manual#${anchor}`);
   }
   // Resultado definitivo: a pendencia (se houver) deixa de ser necessaria.
   store.set(pendingBlockCookie, "", clearedPendingCookieOptions());
   revalidatePath(path);
-  redirect(`${path}?status=${blockStatusFor(result, pending.operation)}`);
+  redirect(`${path}?status=${blockStatusFor(result, pending.operation, target)}`);
 }
 
 function readReason(formData: FormData): string | null {
@@ -259,7 +266,7 @@ export async function blockPlateAction(organizationId: string, formData: FormDat
   const request = { plateId, idempotencyKey: String(formData.get("idempotency_key") ?? ""), reason };
   if (!isBlockPlateRequest(request) || !request.idempotencyKey.startsWith("blk-")) redirect(`${path}?status=block-invalid`);
   const result = await blockPlate(supabase, request);
-  await settleBlock(path, plateId, { operation: "BLOCK", organizationId: orgId, plateId, expectedBlockId: null,
+  await settleBlock(path, `plate-security-${plateId}`, { operation: "BLOCK", organizationId: orgId, plateId, expectedBlockId: null,
     idempotencyKey: request.idempotencyKey, reason }, result);
 }
 
@@ -272,7 +279,7 @@ export async function unblockPlateAction(organizationId: string, formData: FormD
     idempotencyKey: String(formData.get("idempotency_key") ?? ""), reason };
   if (!isUnblockPlateRequest(request) || !request.idempotencyKey.startsWith("ubk-")) redirect(`${path}?status=block-invalid`);
   const result = await unblockPlate(supabase, request);
-  await settleBlock(path, plateId, { operation: "UNBLOCK", organizationId: orgId, plateId, expectedBlockId: request.expectedBlockId,
+  await settleBlock(path, `plate-security-${plateId}`, { operation: "UNBLOCK", organizationId: orgId, plateId, expectedBlockId: request.expectedBlockId,
     idempotencyKey: request.idempotencyKey, reason }, result);
 }
 
@@ -281,4 +288,33 @@ export async function discardPendingBlock(organizationId: string): Promise<void>
   const { path } = await channelContext(organizationId);
   (await cookies()).set(pendingBlockCookie, "", clearedPendingCookieOptions());
   redirect(path);
+}
+
+// Bloqueio/desbloqueio de DESTINO (incremento 6), somente ADMIN_ADSCOM, na empresa da URL vinculada.
+// A URL precisa estar no contrato canonico (mesmo validador do banco); nunca e "corrigida".
+export async function blockDestinationAction(organizationId: string, formData: FormData): Promise<void> {
+  const { supabase, organizationId: orgId, path } = await channelContext(organizationId);
+  if (formData.get("confirmation") !== "confirm") redirect(`${path}?status=block-confirmation-required`);
+  const destinationUrl = formData.get("destination_url");
+  if (!isHttpsDestination(destinationUrl)) redirect(`${path}?status=destination-block-invalid-url`);
+  const reason = readReason(formData);
+  if (!reason) redirect(`${path}?status=block-invalid-reason`);
+  const request = { organizationId: orgId, destinationUrl, idempotencyKey: String(formData.get("idempotency_key") ?? ""), reason };
+  if (!isBlockDestinationRequest(request) || !request.idempotencyKey.startsWith("dbk-")) redirect(`${path}?status=block-invalid`);
+  const result = await blockDestination(supabase, request);
+  await settleBlock(path, "destination-blocks", { target: "DESTINATION", operation: "BLOCK", organizationId: orgId, destinationUrl,
+    expectedBlockId: null, idempotencyKey: request.idempotencyKey, reason }, result);
+}
+
+export async function unblockDestinationAction(organizationId: string, formData: FormData): Promise<void> {
+  const { supabase, organizationId: orgId, path } = await channelContext(organizationId);
+  if (formData.get("confirmation") !== "confirm") redirect(`${path}?status=block-confirmation-required`);
+  const reason = readReason(formData);
+  if (!reason) redirect(`${path}?status=block-invalid-reason`);
+  const request = { organizationId: orgId, expectedBlockId: String(formData.get("expected_block_id") ?? ""),
+    idempotencyKey: String(formData.get("idempotency_key") ?? ""), reason };
+  if (!isUnblockDestinationRequest(request) || !request.idempotencyKey.startsWith("dub-")) redirect(`${path}?status=block-invalid`);
+  const result = await unblockDestination(supabase, request);
+  await settleBlock(path, "destination-blocks", { target: "DESTINATION", operation: "UNBLOCK", organizationId: orgId, destinationUrl: null,
+    expectedBlockId: request.expectedBlockId, idempotencyKey: request.idempotencyKey, reason }, result);
 }
