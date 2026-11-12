@@ -44,7 +44,10 @@ function differentialCases() {
     "https://shop.example.com/a/../b", "https://user@shop.example.com/", "https://example/", "https://shop.example.c0m/", "https://shop.internal.example/x",
     "https://shop.example.com/%e2%82%ac", "https://shop.example.com/a\\b", "javascript:alert(1)", `https://shop.example.com/${"a".repeat(2048)}`,
     `https://shop.example.com/${"a".repeat(2024)}`, "https://shop.example.com/%2E%2E/x", "https://shop.example.com/%C3%A9", "https://shop.example.com/a?x=%3D%26",
-    `https://shop.example.com/${String.fromCodePoint(0xe9)}`, "https://shop.example.com/a\nb", "https://shop.example.com/menu/");
+    `https://shop.example.com/${String.fromCodePoint(0xe9)}`, "https://shop.example.com/a\nb", "https://shop.example.com/menu/",
+    // H8 (incremento 7): sufixo final reservado recusado; rotulos intermediarios permitidos.
+    "https://loja.test/", "https://a.example/", "https://x.alt/", "https://1.0.0.127.in-addr.arpa/", "https://test.loja.com.br/",
+    "https://example.com/", "https://alt.example.org/", "https://arpa.shop.com/", "https://mytest.com.br/x", "https://loja.testes/");
   return cases;
 }
 
@@ -68,7 +71,7 @@ export async function testNfcDestinationBlocks({ users, orgA, orgB, anonymous, s
   assert.deepEqual(mismatches.map(([n]) => cases[Number(n)].slice(0, 60)), [], "Contratos divergentes");
   assert.equal(sql(`select nfc_private.is_https_destination(null) is not true;`).trim(), "t");
   assert.equal(isHttpsDestination(null), false);
-  console.log(`PASS destinos: F3 diferencial TypeScript x PostgreSQL idêntico em ${cases.length} URLs (256 codificações em caminho e query, maiúsculas e minúsculas)`);
+  console.log(`PASS destinos: F3/H8 diferencial TypeScript x PostgreSQL idêntico em ${cases.length} URLs (256 codificações, sufixos reservados e rótulos intermediários)`);
 
   const insertPlate = (organizationId, status) => sql(`insert into public.nfc_plates(organization_id,public_code,status,created_by)
     values ('${organizationId}','${randomBytes(16).toString("base64url")}','${status}','${users.admin.id}') returning id;`).trim().split("\n")[0];

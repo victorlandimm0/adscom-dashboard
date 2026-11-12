@@ -10,6 +10,7 @@ import { testNfcPlateConfigurationUi } from "./test-nfc-plate-configuration-http
 import { testAdminNfcPlateLifecycleUi } from "./test-admin-nfc-plate-lifecycle-http.mjs";
 import { testAdminNfcPlateBlocksUi } from "./test-admin-nfc-plate-blocks-http.mjs";
 import { testAdminNfcDestinationBlocksUi } from "./test-admin-nfc-destination-blocks-http.mjs";
+import { testPublicResolverHttp } from "./test-public-resolver-http.mjs";
 
 const origin = "http://127.0.0.1:3106";
 const cookieName = "adscom_organization";
@@ -71,11 +72,11 @@ async function login(user) {
   return browser;
 }
 
-export async function testDashboard({ users, orgA, orgB, key, sql }) {
+export async function testDashboard({ users, orgA, orgB, key, sql, executorUrl }) {
   assert.ok(key.startsWith("sb_publishable_"), "Dashboard exige Publishable Key local");
   // Chave da pendência NFC gerada por execução: só existe neste processo e no servidor local de teste.
   const pendingSecret = randomBytes(32).toString("base64url");
-  const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key, NFC_PENDING_COOKIE_SECRET: pendingSecret };
+  const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key, NFC_PENDING_COOKIE_SECRET: pendingSecret, NFC_RESOLVER_DATABASE_URL: executorUrl };
   // O build também recebe ambiente LOCAL; não sobrescreve .env.local do desenvolvedor.
   const build = spawn(process.execPath, ["node_modules/next/dist/bin/next", "build"], { env, stdio: "ignore", windowsHide: true });
   assert.equal((await once(build, "exit"))[0], 0, "Build local de teste falhou");
@@ -177,6 +178,7 @@ export async function testDashboard({ users, orgA, orgB, key, sql }) {
     await testAdminNfcPlateLifecycleUi({ users, orgA, orgB, sql, session, login, formFields });
     await testAdminNfcPlateBlocksUi({ users, orgA, orgB, sql, session, login, formFields, pendingSecret });
     await testAdminNfcDestinationBlocksUi({ users, orgA, orgB, sql, session, login, formFields, pendingSecret });
+    await testPublicResolverHttp({ users, orgA, orgB, sql, login, origin, env, executorUrl });
 
     await choose(admin, orgB);
     adminPage = await admin.request("/app");

@@ -33,6 +33,8 @@ export type RpcClient = {
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const idempotencyKeyPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const reservedLabels = new Set(["localhost", "local", "internal", "lan", "home", "corp", "invalid", "onion"]);
+// H8: dominios de topo reservados/nao publicos, recusados somente como ULTIMO rotulo (mesmo contrato do banco).
+const reservedTopLevel = new Set(["test", "example", "alt", "arpa"]);
 
 // Mesmo contrato conservador de nfc_private.is_https_destination (o banco e a autoridade).
 export function isHttpsDestination(value: unknown): value is string {
@@ -48,6 +50,7 @@ export function isHttpsDestination(value: unknown): value is string {
   if (host.length > 253) return false;
   const labels = host.split(".");
   if (labels.length < 2 || !/^[a-z]{2,63}$/.test(labels[labels.length - 1])) return false;
+  if (reservedTopLevel.has(labels[labels.length - 1])) return false;
   return labels.every(label => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(label)
     && !label.startsWith("xn--") && !reservedLabels.has(label));
 }

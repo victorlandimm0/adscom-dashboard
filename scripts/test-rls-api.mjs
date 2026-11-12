@@ -1,7 +1,7 @@
 // Teste de integração SOMENTE LOCAL. Não lê .env.local nem aceita URL remota.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 const apiUrl = "http://127.0.0.1:54321";
@@ -13,6 +13,7 @@ const organizationIds = [orgA, orgB];
 const userIds = [];
 const clients = [];
 let fixturesStarted = false;
+let executorPasswordSet = false;
 
 function sql(statement) {
   // stdin evita colocar SQL/identidades na linha de comando do processo.
@@ -74,9 +75,15 @@ try {
       (${uuidLiteral(orgA)},${id("multi")}),(${uuidLiteral(orgB)},${id("multi")});
     insert into public.user_global_roles(user_id,role) values (${id("admin")},'ADMIN_ADSCOM'),(${id("admin2")},'ADMIN_ADSCOM');
     commit;`);
+  // Resolver público: senha TEMPORÁRIA do executor, gerada por execução, somente no Supabase local
+  // (nunca versionada); removida no finally (PASSWORD NULL volta a impedir o login).
+  const executorPassword = randomBytes(24).toString("base64url");
+  sql(`alter role nfc_resolver_executor password '${executorPassword}';`);
+  executorPasswordSet = true;
+  const executorUrl = `postgresql://nfc_resolver_executor:${executorPassword}@127.0.0.1:54322/postgres`;
   if (process.argv.includes("--dashboard")) {
     const { testDashboard } = await import("./test-dashboard-http.mjs");
-    await testDashboard({ users, orgA, orgB, key, sql });
+    await testDashboard({ users, orgA, orgB, key, sql, executorUrl });
   }
   const a = users.a.client;
   const admin = users.admin.client;
@@ -99,6 +106,9 @@ try {
   // Bloqueios de destino (incremento 6): contrato F3, F5, concorrência e isolamento.
   const { testNfcDestinationBlocks } = await import("./test-nfc-destination-blocks-api.mjs");
   await testNfcDestinationBlocks({ users, orgA, orgB, anonymous, sql });
+  // Resolver público: conexão real como executor, privilégios mínimos e limites (H2/H6).
+  const { testNfcPublicResolverDb } = await import("./test-nfc-public-resolver-db.mjs");
+  await testNfcPublicResolverDb({ executorUrl, anonymous });
   const reconfigure = (user) => configurePlateDirect(users[user].client,
     { plateId: plateA2.id, baseRevision: 1, idempotencyKey: `cfg-revoked-${user}-${runId}`, destinationUrl: "https://revoked.example.com/" });
   // Exercita as mesmas leituras de papel, vínculo e empresa usadas por /app.
@@ -188,6 +198,9 @@ try {
   process.exitCode = 1;
 } finally {
   for (const client of clients) client.auth.stopAutoRefresh();
+  if (executorPasswordSet) {
+    try { sql("alter role nfc_resolver_executor password null;"); } catch { process.exitCode = 1; console.error("Limpeza pendente: senha temporária do executor no Supabase LOCAL."); }
+  }
   if (fixturesStarted) {
     try {
       // Limpeza somente de UUIDs desta execução, no contêiner local fixo.
