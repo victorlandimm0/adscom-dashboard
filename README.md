@@ -48,7 +48,9 @@ Testes de banco/HTTP exigem Supabase local já iniciado e migration aplicada; cr
 
 ## Stack e estrutura
 
-Next.js 16.3.6 (App Router), React 19.3.0, TypeScript 5.9.3, Tailwind 4.3.3, Supabase Auth/PostgreSQL e SDK SSR. Scripts, versões e dependências completas em [package.json](package.json).
+Next.js 16.4.6 (App Router), React 19.3.0, TypeScript 5.9.3, Tailwind 4.3.3, Supabase Auth/PostgreSQL e SDK SSR. Scripts, versões e dependências completas em [package.json](package.json).
+
+**Alertas conhecidos de dependências (11/11/2026).** A atualização para Next.js 16.4.6 (com `sharp` 0.35.5, `source-map-js` 1.2.2 e `zod` 4.6.7) eliminou todos os alertas críticos e altos. Restam 7 alertas **moderados** do `npm audit`, todos do mesmo advisory: DoS por amplificação de padrões no `minimatch` 10.2.6 (GHSA-g3hv-75wg-m249, afetado `>=7.0.0 <11.0.1`), presente somente na cadeia de **desenvolvimento** `eslint-config-next` → `typescript-eslint` 8.70.1 → `@typescript-eslint/typescript-estree` (os demais seis alertas são esses pacotes intermediários). Risco: não explorável em runtime — o código não é carregado pelo servidor nem pelo navegador; só o lint o executa, com padrões de arquivo do próprio projeto. Não há versão corrigida do `typescript-eslint` (8.72.2, a mais recente, ainda está na faixa afetada) e a correção exigiria `minimatch` 11 (major); não forçar `npm audit fix --force`. Reavaliar quando o `typescript-eslint`/`eslint-config-next` publicarem versão corrigida. Com o Next.js 16.4.6, Route Handlers não preservam `Content-Length` (GET usa `Transfer-Encoding: chunked`; HEAD sai sem tamanho); os testes comparam status e demais cabeçalhos entre GET e HEAD.
 
 ```text
 src/app/(auth)/login/       # login e Server Action

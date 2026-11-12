@@ -92,9 +92,23 @@ export async function testPublicResolverHttp({ users, orgA, orgB, sql, login, or
       ["PREPARED", `/p/${prepared.code}`], ["INACTIVE", `/p/${inactive.code}`], ["ACTIVE sem configuração", `/p/${empty.code}`]]) {
       await expectNeutral(path, label);
     }
+    // GET e HEAD: mesmo status e os MESMOS cabeçalhos, exceto os de transferência/conexão que o framework
+    // controla (Next 16.4.6 omite Content-Length e usa Transfer-Encoding no GET). HEAD nunca tem corpo.
+    const framing = new Set(["content-length", "transfer-encoding", "date", "connection", "keep-alive"]);
+    const comparable = (response) => [...response.headers].filter(([name]) => !framing.has(name)).sort(([a], [b]) => a.localeCompare(b));
+    for (const path of [`/p/${prepared.code}`, `/p/${valid.code}`]) {
+      // Sem compressão nas duas requisições: compara de igual para igual (o Next comprime o GET com gzip).
+      const identity = { "Accept-Encoding": "identity" };
+      const [getResponse, headResponse] = [await get(path, { headers: identity }), await get(path, { method: "HEAD", headers: identity })];
+      assert.equal(headResponse.status, getResponse.status, `${path}: mesmo status`);
+      assert.deepEqual(comparable(headResponse), comparable(getResponse), `${path}: mesmos cabeçalhos`);
+      assert.equal(await headResponse.text(), "", `${path}: HEAD sem corpo`);
+      await getResponse.text();
+    }
     const headNeutral = await get(`/p/${prepared.code}`, { method: "HEAD" });
-    assert.equal(headNeutral.status, 404); assert.equal(await headNeutral.text(), "");
-    assert.equal(headNeutral.headers.get("content-length"), String(Buffer.byteLength(neutral)));
+    assert.equal(headNeutral.status, 404);
+    expectHeaders(headNeutral, "HEAD neutro");
+    assert.match(headNeutral.headers.get("content-security-policy") ?? "", /^default-src 'none'/);
     assert.ok(!neutral.includes(prepared.code) && !/PREPARED|INACTIVE|bloque/i.test(neutral), "Página neutra sem dados internos");
     console.log("PASS resolver HTTP: 404 neutro idêntico para inexistente, malformado, PREPARED, INACTIVE e sem configuração; HEAD coerente");
 
