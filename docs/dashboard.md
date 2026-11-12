@@ -73,7 +73,21 @@ O Docker Desktop estava inicialmente desligado; foi iniciado usando a instalaç�
   - a confirmação exige caixa marcada e envia exatamente as revisões exibidas (rascunho, publicação e alcance) com a chave de idempotência;
   - qualquer mudança desde a revisão volta com "Algo mudou…" sem publicar; resultado incerto reconfirma com a mesma chave.
 - **Testes:** `scripts/test-nfc-menu-editor-http.mjs` (fluxos SSR e Server Actions, conflito entre sessões, CLIENTE B, CSRF por `Origin` de outro site recusado pelo Next com HTTP 500, pré-visualização, publicação e alcance) e `scripts/test-nfc-menu-editor-api.mjs` (leituras e equivalência).
-- **Limitações:** editar exige JavaScript (Subir/Descer, adicionar e remover); sem JavaScript só o salvamento do conteúdo enviado funciona. A pré-visualização mostra o **rascunho salvo**. Associação de placas pela tela fica para o 08D.2.
+- **Limitações:** editar exige JavaScript (Subir/Descer, adicionar e remover); sem JavaScript só o salvamento do conteúdo enviado funciona. A pré-visualização mostra o **rascunho salvo**. A associação de placas pela tela é o 08D.2 (abaixo).
+
+## Menu Digital na placa (V1 NFC, incremento 08D.2)
+
+- **Onde:** na página da placa `/app/nfc/{id}`, para CLIENTE em placa ACTIVE e para ADMIN com a empresa selecionada em qualquer estado (F1). Em placa não ativa, o CLIENTE continua vendo só "disponível após a ativação pela equipe ADSCOM" (F7). `/admin/empresas` segue somente leitura. Sem migration e sem nova permissão: reaproveita `public.nfc_configure_plate_menu` (MENU) e `public.nfc_configure_plate_direct` (volta ao DIRECT).
+- **Selecionar → revisar → confirmar:**
+  - a lista mostra somente menus **publicados** da empresa, pelo nome da **publicação vigente**, com aviso quando o rascunho tem alterações não publicadas; o menu em uso aparece desabilitado (F3);
+  - "Revisar antes de usar" não altera nada: lê a revisão atual da placa no servidor e gera a chave `plate-menu-<uuid>` (`src/lib/nfc/plate-menu-flow.ts`);
+  - a revisão mostra "Hoje"/"Após confirmar" e informa que a placa segue a publicação vigente e as **próximas publicações** do menu, o efeito por estado (ACTIVE: próximo acesso; PREPARED/INACTIVE: nada fica público até a ativação — F5) e, na troca, que o menu anterior deixa de ser usado;
+  - a confirmação exige a caixa "Confirmo usar este menu nesta placa" (F6); sem ela, volta à mesma revisão sem chamar o banco.
+- **Revisão e idempotência:** revisão vencida não oferece confirmar; PT409 informa que a configuração mudou. Resultado incerto volta à mesma revisão com a mesma chave ("Confirmar novamente"), inclusive se a placa já mudou depois: o banco reconhece a chave original **antes** de conferir a revisão (replay, sem nova configuração nem alteração de alcance); se a operação não foi gravada, a base vencida dá PT409 e nada muda. A caixa é validada no servidor: sem `confirmation=confirm`, a RPC não é chamada.
+- **Recusas do banco** (mensagens sem motivo interno): PT422 menu não publicado ou sem botão utilizável em placa ativa, PT423 destinos indisponíveis por segurança, 42501 menu de outra empresa/sem permissão (F2: a disponibilidade é decidida na confirmação).
+- **Volta ao DIRECT:** "Voltar para destino direto" pré-preenche o último destino direto do histórico da placa apenas como **sugestão editável** (F4); nada é restaurado sozinho e segue o fluxo revisar → confirmar do DIRECT.
+- **Limitação residual:** se, depois de um resultado incerto, a placa já tiver voltado para DIRECT, a reconfirmação continua informando resultado incerto (o replay devolve a configuração atual, que não é MENU, e `classifyPlateMenuData` do 08B a trata como não conclusiva). Nada é duplicado nem alterado; basta conferir a configuração publicada. Mudar esse contrato fica para recorte futuro.
+- **Testes:** `tests/nfc-plate-menu-flow.test.mjs` e `scripts/test-nfc-plate-menu-mode-http.mjs` (associação, troca com os dois alcances, recusas PT409/PT422/PT423/42501, UNKNOWN sem duplicar, volta ao DIRECT, CLIENTE em PREPARED x ADMIN, CLIENTE B, CSRF e concorrência pela tela).
 
 ## Conferência visual manual e limites
 

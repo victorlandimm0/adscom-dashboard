@@ -13,6 +13,7 @@ import { testAdminNfcDestinationBlocksUi } from "./test-admin-nfc-destination-bl
 import { testPublicResolverHttp } from "./test-public-resolver-http.mjs";
 import { testNfcPlateMenuUi } from "./test-nfc-plate-menu-http.mjs";
 import { testNfcMenuEditorUi } from "./test-nfc-menu-editor-http.mjs";
+import { testNfcPlateMenuModeUi } from "./test-nfc-plate-menu-mode-http.mjs";
 
 const origin = "http://127.0.0.1:3106";
 const cookieName = "adscom_organization";
@@ -183,6 +184,7 @@ export async function testDashboard({ users, orgA, orgB, key, sql, executorUrl }
     await testPublicResolverHttp({ users, orgA, orgB, sql, login, origin, env, executorUrl });
     await testNfcPlateMenuUi({ users, orgA, sql, login, choose });
     await testNfcMenuEditorUi({ users, orgA, orgB, sql, session, login, formFields, choose });
+    await testNfcPlateMenuModeUi({ users, orgA, orgB, sql, login, formFields, choose });
 
     await choose(admin, orgB);
     adminPage = await admin.request("/app");
