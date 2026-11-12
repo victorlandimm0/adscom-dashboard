@@ -54,7 +54,7 @@ try {
   };
   const anonymous = newClient();
   // Garante que as migrations existem ANTES de criar usuários.
-  sql("select count(*) from public.organizations; select count(*) from public.user_global_roles; select count(*) from public.locations; select count(*) from public.digital_channels; select count(*) from public.nfc_plates; select count(*) from public.nfc_plate_configurations; select count(*) from public.nfc_plate_status_transitions; select count(*) from public.nfc_security_blocks;");
+  sql("select count(*) from public.organizations; select count(*) from public.user_global_roles; select count(*) from public.locations; select count(*) from public.digital_channels; select count(*) from public.nfc_plates; select count(*) from public.nfc_plate_configurations; select count(*) from public.nfc_plate_status_transitions; select count(*) from public.nfc_security_blocks; select count(*) from public.nfc_menus;");
   fixturesStarted = true;
   const users = {};
   for (const name of ["a", "b", "multi", "none", "admin", "admin2"]) {
@@ -106,6 +106,12 @@ try {
   // Bloqueios de destino (incremento 6): contrato F3, F5, concorrência e isolamento.
   const { testNfcDestinationBlocks } = await import("./test-nfc-destination-blocks-api.mjs");
   await testNfcDestinationBlocks({ users, orgA, orgB, anonymous, sql });
+  // Menu Digital (08A): rascunho, publicacoes imutaveis, concorrencia, bloqueios e isolamento.
+  const { testNfcMenus } = await import("./test-nfc-menus-api.mjs");
+  const { saveMenuDraft } = await import("../src/lib/nfc/menus.ts");
+  const { menuA } = await testNfcMenus({ users, orgA, orgB, anonymous, sql });
+  const resaveMenu = (user) => saveMenuDraft(users[user].client, { menuId: menuA.id, baseRevision: menuA.draftRevision,
+    content: { displayName: null, description: null, theme: "LIGHT", buttons: [] } });
   // Resolver público: conexão real como executor, privilégios mínimos e limites (H2/H6).
   const { testNfcPublicResolverDb } = await import("./test-nfc-public-resolver-db.mjs");
   await testNfcPublicResolverDb({ executorUrl, anonymous });
@@ -161,6 +167,8 @@ try {
   assert.deepEqual(success(await a.from("nfc_plates").select("id").eq("id", plateA.id)), []);
   assert.deepEqual(await reconfigure("a"), { status: "ABORTED", reason: "FORBIDDEN" });
   assert.deepEqual(success(await a.from("nfc_plate_configurations").select("id").eq("organization_id", orgA)), []);
+  assert.deepEqual(await resaveMenu("a"), { status: "ABORTED", reason: "FORBIDDEN" });
+  assert.deepEqual(success(await a.from("nfc_menus").select("id").eq("organization_id", orgA)), []);
   assert.equal((await a.auth.getSession()).data.session.access_token, tokenBefore); passed("I: revogação efetiva com o mesmo JWT");
   passed("canais N: membership revogado retira acesso inclusive por UUID, com o mesmo JWT");
   assert.equal(success(await users.b.client.from("digital_channels").select("id").eq("id", channelB)).length, 1);
@@ -190,6 +198,8 @@ try {
   forbidden(await admin.from("nfc_plates").insert({ organization_id: orgA, public_code: "AAAAAAAAAAAAAAAAAAAAAA" }));
   assert.deepEqual(await reconfigure("admin"), { status: "ABORTED", reason: "FORBIDDEN" });
   assert.deepEqual(success(await admin.from("nfc_plate_configurations").select("id").in("organization_id", [orgA, orgB])), []);
+  assert.deepEqual(await resaveMenu("admin"), { status: "ABORTED", reason: "FORBIDDEN" });
+  assert.deepEqual(success(await admin.from("nfc_menus").select("id").in("organization_id", [orgA, orgB])), []);
   assert.equal((await admin.auth.getSession()).data.session.access_token, adminTokenBefore);
   passed("Revogação de administrador sem renovar sessão");
 } catch {
@@ -209,6 +219,17 @@ try {
       // Revisoes sao imutaveis por trigger. Somente nesta transacao local de limpeza, o
       // proprietario desliga ESSE trigger, zera o ponteiro e remove as revisoes por UUID.
       sql(`begin;
+        alter table public.nfc_menus disable trigger nfc_menus_guard;
+        alter table public.nfc_menu_publications disable trigger nfc_menu_publications_immutable;
+        alter table public.nfc_menu_publication_buttons disable trigger nfc_menu_publication_buttons_immutable;
+        update public.nfc_menus set current_publication_id = null, publication_revision = 0 where organization_id in (${organizations});
+        delete from public.nfc_menu_publication_buttons where organization_id in (${organizations});
+        delete from public.nfc_menu_publications where organization_id in (${organizations});
+        delete from public.nfc_menu_draft_buttons where organization_id in (${organizations});
+        delete from public.nfc_menus where organization_id in (${organizations});
+        alter table public.nfc_menu_publication_buttons enable trigger nfc_menu_publication_buttons_immutable;
+        alter table public.nfc_menu_publications enable trigger nfc_menu_publications_immutable;
+        alter table public.nfc_menus enable trigger nfc_menus_guard;
         alter table public.nfc_security_blocks disable trigger nfc_security_blocks_guard;
         delete from public.nfc_security_blocks where organization_id in (${organizations});
         alter table public.nfc_security_blocks enable trigger nfc_security_blocks_guard;
@@ -227,6 +248,10 @@ try {
         ${users ? `delete from auth.users where id in (${users});` : ""}
         commit;`);
       assert.equal(sql(`select
+        (select count(*) from public.nfc_menus where organization_id in (${organizations})) +
+        (select count(*) from public.nfc_menu_draft_buttons where organization_id in (${organizations})) +
+        (select count(*) from public.nfc_menu_publications where organization_id in (${organizations})) +
+        (select count(*) from public.nfc_menu_publication_buttons where organization_id in (${organizations})) +
         (select count(*) from public.nfc_security_blocks where organization_id in (${organizations})) +
         (select count(*) from public.nfc_plate_status_transitions where organization_id in (${organizations})) +
         (select count(*) from public.nfc_plate_configurations where organization_id in (${organizations})) +

@@ -113,6 +113,8 @@ Uma publicação concorrente pode fazer uma requisição já em andamento servir
 
 ## 5. Menus, rascunhos e publicação
 
+**Estado de implementação (incremento 08A, 11/11/2026, somente local):** fundação de dados implementada conforme P1/P2/Q4.2 e as decisões M1–M12/D1–D3 — rascunho mutável, publicações imutáveis com ponteiro composto, posições 1–10, Google previsto estruturalmente (cadastro indisponível), tipos `WEBSITE`/`SCHEDULING`/`FOOD_MENU`, texto NFC por pontos de código e dono técnico exclusivo `nfc_menu_owner`. Detalhes, códigos e limitações em [Supabase](supabase.md). Modo MENU nas placas e alcance (08B), resolução pública do menu (08C), editor/prévia (08D), logo (08E) e demais tipos/canais (08F) **não iniciados**.
+
 **Q4 funcional/visual APROVADO na 12A.2.5:** layout padronizado e prioritariamente móvel para todas as organizações, conforme a descrição textual do usuário. Não foram inspecionadas imagens de referência nesta etapa nem presumidos caminhos locais. A referência visual não autoriza copiar software, marca ou código de terceiros. Software avançado de restaurante continua sendo produto separado.
 
 | Requisito funcional aprovado | Limite arquitetural a preservar |
