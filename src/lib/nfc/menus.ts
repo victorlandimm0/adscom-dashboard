@@ -38,6 +38,8 @@ export type MenuAbortReason =
   | "DESTINATION_BLOCKED" | "INCONSISTENT" | "ISOLATION_UNAVAILABLE" | "TRANSACTION_ABORTED";
 export type MenuState = {
   id: string; organizationId: string; draftRevision: number; publicationRevision: number; currentPublicationId: string | null;
+  // Alcance (08B): informado pela publicacao; criar/salvar nao o alteram.
+  scopeRevision?: number;
 };
 // CONFIRMED: banco confirmou. ABORTED: erro do banco/PostgREST (transacao desfeita). UNKNOWN: rede/timeout ou
 // resposta inverificavel; nunca e falha definitiva. Criar/publicar: reenviar o MESMO pedido (mesma chave)
@@ -120,8 +122,10 @@ function readMenuState(value: unknown): MenuState | null {
     || !isRevision(m.publicationRevision, 0)) return null;
   const current = m.currentPublicationId;
   if (!((m.publicationRevision === 0 && current === null) || (m.publicationRevision !== 0 && typeof current === "string"))) return null;
+  if (m.scopeRevision !== undefined && !isRevision(m.scopeRevision, 0)) return null;
   return { id: m.id, organizationId: m.organizationId, draftRevision: m.draftRevision as number,
-    publicationRevision: m.publicationRevision as number, currentPublicationId: current as string | null };
+    publicationRevision: m.publicationRevision as number, currentPublicationId: current as string | null,
+    ...(m.scopeRevision !== undefined ? { scopeRevision: m.scopeRevision as number } : {}) };
 }
 
 async function callMenuRpc(client: RpcClient, fn: string, args: Record<string, unknown>,
@@ -159,20 +163,26 @@ export async function saveMenuDraft(client: RpcClient,
     (data, menu) => data.outcome === "COMMITTED" && menu.id === request.menuId && menu.draftRevision === request.baseRevision + 1);
 }
 
-export async function publishMenu(client: RpcClient,
-  request: { menuId: string; baseDraftRevision: number; basePublicationRevision: number; idempotencyKey: string }): Promise<MenuResult> {
+// Publicar confirma rascunho, publicacao vigente E alcance (08B): baseScopeRevision e a revisao do conjunto de
+// placas associadas apresentado ao usuario. Leia scope_revision ANTES da lista de placas: se a lista mudar
+// depois, a revisao lida fica desatualizada e a publicacao falha com REVISION_CONFLICT (nunca o contrario).
+export async function publishMenu(client: RpcClient, request: { menuId: string; baseDraftRevision: number;
+  basePublicationRevision: number; baseScopeRevision: number; idempotencyKey: string }): Promise<MenuResult> {
   if (!uuidPattern.test(String(request?.menuId)) || !isRevision(request?.baseDraftRevision, 1)
-    || !isRevision(request?.basePublicationRevision, 0) || !idempotencyKeyPattern.test(String(request?.idempotencyKey))) {
+    || !isRevision(request?.basePublicationRevision, 0) || !isRevision(request?.baseScopeRevision, 0)
+    || !idempotencyKeyPattern.test(String(request?.idempotencyKey))) {
     return { status: "ABORTED", reason: "INVALID_REQUEST" };
   }
   return callMenuRpc(client, publishMenuRpc, { menu_id: request.menuId, base_draft_revision: request.baseDraftRevision,
-    base_publication_revision: request.basePublicationRevision, idempotency_key: request.idempotencyKey },
+    base_publication_revision: request.basePublicationRevision, base_scope_revision: request.baseScopeRevision,
+    idempotency_key: request.idempotencyKey },
   (data, menu) => {
     const current = data.current as Record<string, unknown> | undefined;
     if (menu.id !== request.menuId || typeof data.publicationId !== "string" || !current || current.id !== menu.currentPublicationId
-      || current.revision !== menu.publicationRevision) return false;
+      || current.revision !== menu.publicationRevision || menu.scopeRevision === undefined) return false;
     // Replay informa a publicacao VIGENTE (nunca reativa uma publicacao antiga).
     return data.outcome !== "COMMITTED" || (data.publicationId === menu.currentPublicationId
-      && menu.publicationRevision === request.basePublicationRevision + 1 && current.draftRevision === request.baseDraftRevision);
+      && menu.publicationRevision === request.basePublicationRevision + 1 && current.draftRevision === request.baseDraftRevision
+      && current.scopeRevision === request.baseScopeRevision && menu.scopeRevision === request.baseScopeRevision);
   });
 }

@@ -16,6 +16,7 @@ import { parseActivationReview } from "@/lib/nfc/plate-lifecycle-flow";
 import { plateStatusLabel } from "@/lib/nfc/status";
 import { channelLabels } from "@/lib/admin/validation";
 import { completeList } from "@/lib/admin/complete-list";
+import { describeConfiguration, loadCurrentConfigurations, menuNotPublicNote } from "@/lib/nfc/plate-configuration-view";
 
 export default async function CompanyPage({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -44,16 +45,13 @@ export default async function CompanyPage({ params, searchParams }: {
   const plates = await completeList((from, to) => supabase.from("nfc_plates")
     .select("id, location_id, public_code, status, created_at, configuration_revision, current_configuration_id", { count: "exact" })
     .eq("organization_id", company.id).order("created_at").order("id").range(from, to));
-  // Destino vigente de cada placa (somente a revisao apontada pela placa), em lotes.
-  const destinations = new Map<string, string>();
-  let destinationsFailed = false;
+  // Configuracao vigente de cada placa (somente a revisao apontada pela placa), em lotes: DIRECT ou MENU (08B).
   const currentIds = plates.error ? [] : plates.data.flatMap(plate => plate.current_configuration_id ? [plate.current_configuration_id] : []);
-  for (let index = 0; index < currentIds.length && !destinationsFailed; index += 100) {
-    const result = await supabase.from("nfc_plate_configurations").select("id, destination_url")
-      .eq("organization_id", company.id).in("id", currentIds.slice(index, index + 100));
-    if (result.error) destinationsFailed = true;
-    else for (const row of result.data) destinations.set(row.id, row.destination_url);
-  }
+  const configurations = await loadCurrentConfigurations(supabase, company.id, currentIds);
+  const destinationsFailed = configurations === undefined;
+  // Somente destinos DIRECT entram nas regras de bloqueio de destino e impacto (MENU: 08C).
+  const destinations = new Map<string, string>();
+  for (const [id, view] of configurations ?? []) if (view.mode === "DIRECT") destinations.set(id, view.destinationUrl);
   // Bloqueio de seguranca vigente por placa (leitura somente para ADMIN, via RLS).
   const blocks = await completeList((from, to) => supabase.from("nfc_security_blocks")
     .select("id, plate_id, applied_reason, applied_at, applied_by", { count: "exact" })
@@ -169,12 +167,16 @@ export default async function CompanyPage({ params, searchParams }: {
               </p>
               <p className="mt-1 break-words text-sm">{plate.location_id === null ? "Sem unidade" : `Unidade — ${location?.name ?? "unidade indisponível"}`}</p>
               <p className="mt-1 text-sm text-slate-600">Cadastrada em: <time dateTime={plate.created_at}>{new Date(plate.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</time></p>
-              <p className="mt-1 break-all text-sm" data-testid="plate-destination">
+              <p className={`mt-1 text-sm ${plate.current_configuration_id && configurations?.get(plate.current_configuration_id)?.mode === "MENU" ? "break-words" : "break-all"}`}
+                data-testid="plate-destination">
                 {plate.current_configuration_id === null ? "Nenhum destino publicado"
                   : destinationsFailed ? "Destino indisponível no momento"
+                  : configurations?.get(plate.current_configuration_id)?.mode === "MENU"
+                  ? `${describeConfiguration(configurations.get(plate.current_configuration_id)!)} (revisão ${plate.configuration_revision}) · ${menuNotPublicNote}`
                   : `Destino vigente — ${destinations.get(plate.current_configuration_id) ?? "indisponível"} (revisão ${plate.configuration_revision})`}
               </p>
               <PlateActivation companyId={company.id} plate={plate} destination={plate.current_configuration_id ? destinations.get(plate.current_configuration_id) : undefined}
+                menuMode={plate.current_configuration_id !== null && configurations?.get(plate.current_configuration_id)?.mode === "MENU"}
                 review={review?.plateId === plate.id ? review : null}
                 blockState={blocks.error || (plate.current_configuration_id !== null && destinationBlocksFailed) ? "UNAVAILABLE"
                   : openBlocks.has(plate.id) ? "BLOCKED"
@@ -237,8 +239,8 @@ export default async function CompanyPage({ params, searchParams }: {
 type PlateRow = { id: string; public_code: string; status: string; configuration_revision: number; current_configuration_id: string | null };
 
 // Ativar (PREPARED) / Reativar (INACTIVE): revisao explicita antes da confirmacao.
-function PlateActivation({ companyId, plate, destination, review, blockState }: {
-  companyId: string; plate: PlateRow; destination: string | undefined; review: ReturnType<typeof parseActivationReview>; blockState: "BLOCKED" | "DESTINATION_BLOCKED" | "UNAVAILABLE" | null;
+function PlateActivation({ companyId, plate, destination, menuMode, review, blockState }: {
+  companyId: string; plate: PlateRow; destination: string | undefined; menuMode: boolean; review: ReturnType<typeof parseActivationReview>; blockState: "BLOCKED" | "DESTINATION_BLOCKED" | "UNAVAILABLE" | null;
 }) {
   if (plate.status !== "PREPARED" && plate.status !== "INACTIVE") return null;
   const reactivation = plate.status === "INACTIVE";
@@ -252,6 +254,12 @@ function PlateActivation({ companyId, plate, destination, review, blockState }: 
         : blockState === "DESTINATION_BLOCKED"
         ? `${verb} indisponível: o destino vigente desta placa está bloqueado por segurança nesta empresa. Publique outro destino ou remova o bloqueio do destino; isso não ativa a placa.`
         : `${verb} indisponível no momento: não foi possível confirmar a situação de bloqueio da placa. Atualize a página.`}
+    </p>;
+  }
+  // 08B (N1): placa em MENU nao e ativada nem reativada ate existir a pagina publica do menu (08C).
+  if (menuMode) {
+    return <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="activation-menu-note">
+      {verb} indisponível: placas em modo Menu Digital só poderão ser ativadas quando a página pública do menu estiver disponível. Para {noun} agora, publique um destino HTTPS (modo direto).
     </p>;
   }
   if (plate.current_configuration_id === null) {

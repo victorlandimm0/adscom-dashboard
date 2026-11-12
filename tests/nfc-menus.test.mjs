@@ -93,13 +93,18 @@ test("RPCs: nada e enviado com pedido invalido; respostas verificadas", async ()
     { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" });
 
   const pubId = "4a000000-0000-4000-8000-000000000001";
-  const published = { outcome: "COMMITTED", publicationId: pubId, menu: menuState({ publicationRevision: 1, currentPublicationId: pubId }),
-    current: { id: pubId, revision: 1, draftRevision: 2 } };
-  const request = { menuId, baseDraftRevision: 2, basePublicationRevision: 0, idempotencyKey: "menu-publish-1" };
+  const published = { outcome: "COMMITTED", publicationId: pubId,
+    menu: menuState({ publicationRevision: 1, currentPublicationId: pubId, scopeRevision: 3 }),
+    current: { id: pubId, revision: 1, draftRevision: 2, scopeRevision: 3 } };
+  const request = { menuId, baseDraftRevision: 2, basePublicationRevision: 0, baseScopeRevision: 3, idempotencyKey: "menu-publish-1" };
   assert.equal((await publishMenu(client(published), request)).publicationId, pubId);
   assert.deepEqual(await publishMenu(client({ ...published, current: { ...published.current, draftRevision: 1 } }), request),
     { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" }, "publicou outra revisao do rascunho");
   assert.deepEqual(await publishMenu(client(null, { code: "PT423" }), request), { status: "ABORTED", reason: "DESTINATION_BLOCKED" });
+  assert.equal(calls.at(-1)[1].base_scope_revision, 3, "alcance enviado ao banco");
+  assert.deepEqual(await publishMenu(client({ ...published, current: { ...published.current, scopeRevision: 4 } }), request),
+    { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" }, "publicou com outro alcance");
+  assert.deepEqual(await publishMenu(client(published), { ...request, baseScopeRevision: -1 }), { status: "ABORTED", reason: "INVALID_REQUEST" });
   const replayOld = { ...published, outcome: "IDEMPOTENT_REPLAY", publicationId: "4a000000-0000-4000-8000-000000000000" };
   assert.equal((await publishMenu(client(replayOld), request)).outcome, "IDEMPOTENT_REPLAY", "replay informa a vigente");
 });

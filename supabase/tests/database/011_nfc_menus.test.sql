@@ -30,11 +30,15 @@ select ok(not has_table_privilege(r,t,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,
        unnest(array['authenticated','anon','service_role']) r;
 select ok(not has_table_privilege(r,t,'SELECT') and not has_any_column_privilege(r,t,'SELECT'),r||' sem leitura de '||t)
   from unnest(array['public.nfc_menus','public.nfc_menu_draft_buttons','public.nfc_menu_publications','public.nfc_menu_publication_buttons']) t,
-       unnest(array['anon','service_role','nfc_resolver_owner','nfc_resolver_executor','nfc_configuration_owner','nfc_lifecycle_owner']) r;
+       unnest(array['anon','service_role','nfc_resolver_owner','nfc_resolver_executor','nfc_lifecycle_owner']) r;
+-- 08B: o dono de configuracao le somente colunas minimas de nfc_menus (alcance); nada das demais tabelas de menu.
+select ok(not has_table_privilege('nfc_configuration_owner',t,'SELECT') and not has_any_column_privilege('nfc_configuration_owner',t,'SELECT'),
+  'nfc_configuration_owner sem leitura de '||t)
+  from unnest(array['public.nfc_menu_draft_buttons','public.nfc_menu_publications','public.nfc_menu_publication_buttons']) t;
 select ok(has_function_privilege('authenticated',f,'EXECUTE') and not has_function_privilege('anon',f,'EXECUTE')
   and not has_function_privilege('service_role',f,'EXECUTE'),'Somente authenticated executa '||f)
   from unnest(array['public.nfc_create_menu(uuid,text)','public.nfc_save_menu_draft(uuid,bigint,jsonb)',
-    'public.nfc_publish_menu(uuid,bigint,bigint,text)']) f;
+    'public.nfc_publish_menu(uuid,bigint,bigint,bigint,text)']) f;
 select ok(not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f',p.proowner))) a
   where p.pronamespace in ('public'::regnamespace,'nfc_private'::regnamespace)
     and p.proname in ('nfc_create_menu','nfc_save_menu_draft','nfc_publish_menu','create_menu','save_menu_draft','publish_menu',
@@ -71,10 +75,10 @@ select ok(not has_table_privilege('nfc_menu_owner','public.nfc_menu_publications
   and not has_column_privilege('nfc_menu_owner','public.nfc_menus','created_by','UPDATE'),'Dono: publicacoes so INSERT; tenant/autoria do menu imutaveis');
 select ok((select bool_and(prosecdef and pg_get_userbyid(proowner)='nfc_menu_owner' and proconfig @> array['search_path=""'])
   from pg_proc where oid in ('nfc_private.create_menu(uuid,text)'::regprocedure,'nfc_private.save_menu_draft(uuid,bigint,jsonb)'::regprocedure,
-    'nfc_private.publish_menu(uuid,bigint,bigint,text)'::regprocedure)),'Corpos DEFINER do nfc_menu_owner, search_path fixo');
+    'nfc_private.publish_menu(uuid,bigint,bigint,bigint,text)'::regprocedure)),'Corpos DEFINER do nfc_menu_owner, search_path fixo');
 select ok((select bool_and(not prosecdef and proconfig @> array['default_transaction_isolation=serializable','search_path=""'])
   from pg_proc where oid in ('public.nfc_create_menu(uuid,text)'::regprocedure,'public.nfc_save_menu_draft(uuid,bigint,jsonb)'::regprocedure,
-    'public.nfc_publish_menu(uuid,bigint,bigint,text)'::regprocedure)),'Wrappers INVOKER declaram SERIALIZABLE');
+    'public.nfc_publish_menu(uuid,bigint,bigint,bigint,text)'::regprocedure)),'Wrappers INVOKER declaram SERIALIZABLE');
 select ok(not exists (select 1 from pg_proc where pronamespace='nfc_private'::regnamespace and prosrc ~ '40001'),'Nenhum 40001 manual');
 select ok((select provolatile='i' and not prosecdef from pg_proc where oid='nfc_private.is_menu_text(text,integer)'::regprocedure),'Regra de texto IMMUTABLE e INVOKER');
 
@@ -196,22 +200,22 @@ select is((public.nfc_save_menu_draft((select id from m),2,jsonb_build_object('d
     jsonb_build_object('position',3,'type','WEBSITE','title','Site','destinationUrl','https://cafe.example.com/','visible',true),
     jsonb_build_object('position',7,'type','FOOD_MENU','title',null,'destinationUrl',null,'visible',false)))))->'menu'->>'draftRevision','3',
   'Rascunho incompleto com lacunas de posicao aceito');
-select throws_ok($$select public.nfc_publish_menu((select id from m),3,0,'adm-pub-0')$$,'PT422',null,'Oculto incompleto impede publicar');
+select throws_ok($$select public.nfc_publish_menu((select id from m),3,0,0,'adm-pub-0')$$,'PT422',null,'Oculto incompleto impede publicar');
 select is((public.nfc_save_menu_draft((select id from m),3,jsonb_build_object('displayName','Café Central','description',null,'theme','DARK','buttons',jsonb_build_array(
     jsonb_build_object('position',3,'type','WEBSITE','title','Site','destinationUrl','https://cafe.example.com/','visible',false)))))->'menu'->>'draftRevision','4','Somente botao oculto');
-select throws_ok($$select public.nfc_publish_menu((select id from m),4,0,'adm-pub-0')$$,'PT422',null,'Sem botao visivel: nao publicavel');
+select throws_ok($$select public.nfc_publish_menu((select id from m),4,0,0,'adm-pub-0')$$,'PT422',null,'Sem botao visivel: nao publicavel');
 select is((public.nfc_save_menu_draft((select id from m),4,jsonb_build_object('displayName',null,'description',null,'theme','DARK','buttons',jsonb_build_array(
     jsonb_build_object('position',3,'type','WEBSITE','title','Site','destinationUrl','https://cafe.example.com/','visible',true)))))->'menu'->>'draftRevision','5','Sem nome');
-select throws_ok($$select public.nfc_publish_menu((select id from m),5,0,'adm-pub-0')$$,'PT422',null,'Sem nome: nao publicavel');
+select throws_ok($$select public.nfc_publish_menu((select id from m),5,0,0,'adm-pub-0')$$,'PT422',null,'Sem nome: nao publicavel');
 select is((public.nfc_save_menu_draft((select id from m),5,jsonb_build_object('displayName','Café Central','description','Desde 1990','theme','DARK','buttons',jsonb_build_array(
     jsonb_build_object('position',3,'type','WEBSITE','title','Site','destinationUrl','https://cafe.example.com/','visible',true),
     jsonb_build_object('position',1,'type','SCHEDULING','title','Reservas','destinationUrl','https://agenda.example.com/r?x=1','visible',true),
     jsonb_build_object('position',9,'type','FOOD_MENU','title','Cardápio','destinationUrl','https://cardapio.example.com/','visible',false)))))->'menu'->>'draftRevision','6','Rascunho completo');
-select throws_ok($$select public.nfc_publish_menu((select id from m),5,0,'adm-pub-1')$$,'PT409',null,'Rascunho desatualizado: PT409');
-select throws_ok($$select public.nfc_publish_menu((select id from m),6,1,'adm-pub-1')$$,'PT409',null,'Publicacao vigente desatualizada: PT409');
-select is((public.nfc_publish_menu((select id from m),6,0,'adm-pub-1'))->>'outcome','COMMITTED','Admin publica');
-select is((public.nfc_publish_menu((select id from m),6,0,'adm-pub-1'))->>'outcome','IDEMPOTENT_REPLAY','Mesma publicacao: replay');
-select throws_ok($$select public.nfc_publish_menu((select id from m),6,1,'adm-pub-1')$$,'23505',null,'Mesma chave, outra intencao: conflito');
+select throws_ok($$select public.nfc_publish_menu((select id from m),5,0,0,'adm-pub-1')$$,'PT409',null,'Rascunho desatualizado: PT409');
+select throws_ok($$select public.nfc_publish_menu((select id from m),6,1,0,'adm-pub-1')$$,'PT409',null,'Publicacao vigente desatualizada: PT409');
+select is((public.nfc_publish_menu((select id from m),6,0,0,'adm-pub-1'))->>'outcome','COMMITTED','Admin publica');
+select is((public.nfc_publish_menu((select id from m),6,0,0,'adm-pub-1'))->>'outcome','IDEMPOTENT_REPLAY','Mesma publicacao: replay');
+select throws_ok($$select public.nfc_publish_menu((select id from m),6,1,0,'adm-pub-1')$$,'23505',null,'Mesma chave, outra intencao: conflito');
 select is((select (publication_revision, draft_revision, current_publication_id is not null)::text from public.nfc_menus where id=(select id from m)),
   '(1,6,t)','Ponteiro na publicacao 1; rascunho preservado');
 select is((select (p.revision, p.draft_revision, p.display_name, p.description, p.theme, p.button_count)::text
@@ -232,18 +236,18 @@ select is((select p.display_name from public.nfc_menu_publications p join public
 -- ===== Bloqueios (D2/M7): visivel bloqueado impede; oculto bloqueado e publicado oculto; isolamento por empresa =====
 select is((public.nfc_block_destination('2a000000-0000-4000-8000-000000000001','https://novo.example.com/','blk-menu-1','Golpe reportado pelo cliente'))->>'outcome',
   'COMMITTED','Admin bloqueia destino em A');
-select throws_ok($$select public.nfc_publish_menu((select id from m),7,1,'adm-pub-2')$$,'PT423',null,'Destino visivel bloqueado: PT423');
+select throws_ok($$select public.nfc_publish_menu((select id from m),7,1,0,'adm-pub-2')$$,'PT423',null,'Destino visivel bloqueado: PT423');
 select is((public.nfc_save_menu_draft((select id from m),7,jsonb_build_object('displayName','Novo nome','description',null,'theme','LIGHT','buttons',jsonb_build_array(
     jsonb_build_object('position',2,'type','WEBSITE','title','Novo','destinationUrl','https://novo.example.com/','visible',false),
     jsonb_build_object('position',4,'type','WEBSITE','title','Outro','destinationUrl','https://outro.example.com/','visible',true)))))->'menu'->>'draftRevision','8','Bloqueado agora oculto');
-select is((public.nfc_publish_menu((select id from m),8,1,'adm-pub-2'))->'current'->>'revision','2','Oculto bloqueado nao impede publicar (D2)');
+select is((public.nfc_publish_menu((select id from m),8,1,0,'adm-pub-2'))->'current'->>'revision','2','Oculto bloqueado nao impede publicar (D2)');
 select is((select visible from public.nfc_menu_publication_buttons b join public.nfc_menus mm on mm.current_publication_id=b.publication_id
   where mm.id=(select id from m) and b.destination_url='https://novo.example.com/'),false,'Bloqueado publicado somente como oculto');
 select is((select count(*)::int from public.nfc_menu_publications where menu_id=(select id from m)),2,'Historico: duas publicacoes');
 
 -- ===== CLIENTE A (Opcao A: mesma autonomia digital, sem permissao por usuario) =====
 set local request.jwt.claims = '{"sub":"1a000000-0000-4000-8000-000000000001","role":"authenticated"}';
-select is((public.nfc_publish_menu((select id from m),8,2,'cli-a-pub-1'))->'current'->>'revision','3','CLIENTE A publica rascunho salvo por outro usuario');
+select is((public.nfc_publish_menu((select id from m),8,2,0,'cli-a-pub-1'))->'current'->>'revision','3','CLIENTE A publica rascunho salvo por outro usuario');
 select is((select updated_by::text from public.nfc_menus where id=(select id from m)),'1a000000-0000-4000-8000-000000000001','Autor da ultima alteracao registrado');
 select is((public.nfc_create_menu('2a000000-0000-4000-8000-000000000001','cli-a-menu'))->>'outcome','COMMITTED','CLIENTE A cria menu em A');
 select throws_ok($$select public.nfc_create_menu('2a000000-0000-4000-8000-000000000002','cli-a-menu-b')$$,'42501',null,'CLIENTE A nao cria menu em B');
@@ -251,7 +255,7 @@ select is((public.nfc_save_menu_draft((select id from m),8,jsonb_build_object('d
   '9','CLIENTE A edita menu da propria empresa criado pelo admin');
 select throws_ok($$select public.nfc_save_menu_draft('3a000000-0000-4000-8000-000000000002',1,'{"displayName":null,"description":null,"theme":"LIGHT","buttons":[]}')$$,
   '42501',null,'CLIENTE A nao edita menu de B com ID conhecido');
-select throws_ok($$select public.nfc_publish_menu('3a000000-0000-4000-8000-000000000002',1,0,'cli-a-pub-b')$$,'42501',null,'CLIENTE A nao publica menu de B');
+select throws_ok($$select public.nfc_publish_menu('3a000000-0000-4000-8000-000000000002',1,0,0,'cli-a-pub-b')$$,'42501',null,'CLIENTE A nao publica menu de B');
 select is((select count(*)::int from public.nfc_menus where organization_id='2a000000-0000-4000-8000-000000000002'),0,'CLIENTE A nao le menus de B');
 select ok((select count(*) from public.nfc_menu_publications where menu_id=(select id from m))=3
   and (select count(*) from public.nfc_menu_draft_buttons where menu_id=(select id from m))=0,'CLIENTE A le rascunho e historico de A');
@@ -276,7 +280,7 @@ select is((select (created_by, draft_updated_by, updated_by)::text from public.n
   '(1a000000-0000-4000-8000-000000000001,1a000000-0000-4000-8000-000000000005,1a000000-0000-4000-8000-000000000005)','Salvar registra o editor do rascunho');
 create temp table draft_time as select draft_updated_at from public.nfc_menus where creation_idempotency_key='cli-a-menu';
 set local request.jwt.claims = '{"sub":"1a000000-0000-4000-8000-000000000003","role":"authenticated"}';
-select is((public.nfc_publish_menu((select id from public.nfc_menus where creation_idempotency_key='cli-a-menu'),2,0,'aut-pub-3'))->>'outcome','COMMITTED','ADMIN publica rascunho do usuario 5');
+select is((public.nfc_publish_menu((select id from public.nfc_menus where creation_idempotency_key='cli-a-menu'),2,0,0,'aut-pub-3'))->>'outcome','COMMITTED','ADMIN publica rascunho do usuario 5');
 select is((select (mm.created_by, mm.draft_updated_by, mm.updated_by, p.created_by, p.draft_updated_by, p.draft_updated_at = mm.draft_updated_at,
   mm.draft_updated_at = (select draft_updated_at from draft_time))::text
   from public.nfc_menus mm join public.nfc_menu_publications p on p.id = mm.current_publication_id where mm.creation_idempotency_key='cli-a-menu'),
@@ -293,7 +297,7 @@ select is((select count(*)::int from public.nfc_menus where id=(select id from m
 -- ===== CLIENTE B, sem vinculo e anonimo =====
 set local request.jwt.claims = '{"sub":"1a000000-0000-4000-8000-000000000002","role":"authenticated"}';
 select throws_ok($$select public.nfc_save_menu_draft((select id from m),10,'{"displayName":"B","description":null,"theme":"LIGHT","buttons":[]}')$$,'42501',null,'CLIENTE B nao edita menu de A');
-select throws_ok($$select public.nfc_publish_menu((select id from m),10,3,'cli-b-pub')$$,'42501',null,'CLIENTE B nao publica menu de A');
+select throws_ok($$select public.nfc_publish_menu((select id from m),10,3,0,'cli-b-pub')$$,'42501',null,'CLIENTE B nao publica menu de A');
 select is((select count(*)::int from public.nfc_menu_publications where menu_id=(select id from m))
   + (select count(*)::int from public.nfc_menu_publication_buttons b where b.organization_id='2a000000-0000-4000-8000-000000000001'),0,'CLIENTE B nao le publicacoes de A');
 set local request.jwt.claims = '{"sub":"1a000000-0000-4000-8000-000000000004","role":"authenticated"}';

@@ -7,6 +7,7 @@ import { plateStatusLabel } from "@/lib/nfc/status";
 import { canConfigurePlate, configurationMessages, isConfigurationStatus, parseReview } from "@/lib/nfc/plate-configuration-flow";
 import { publishPlateDestination, reviewPlateDestination } from "../actions";
 import { NfcSubmit } from "../submit-button";
+import { menuNotPublicNote } from "@/lib/nfc/plate-configuration-view";
 
 const publishedAt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 const card = "mt-6 rounded-xl border border-slate-200 bg-white p-6 sm:p-8";
@@ -33,13 +34,18 @@ export default async function PlatePage({ params, searchParams }: {
   const plate = plateResult.data;
   const [currentResult, locationResult] = await Promise.all([
     plate.current_configuration_id
-      ? supabase.from("nfc_plate_configurations").select("destination_url, revision, created_at").eq("id", plate.current_configuration_id).maybeSingle()
+      ? supabase.from("nfc_plate_configurations").select("mode, destination_url, menu_id, revision, created_at").eq("id", plate.current_configuration_id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     plate.location_id
       ? supabase.from("locations").select("name").eq("id", plate.location_id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
   const current = currentResult.data;
+  // 08B: configuracao em MENU (somente leitura; nome do rascunho do menu, quando visivel pela RLS).
+  const menuResult = current?.mode === "MENU" && current.menu_id
+    ? await supabase.from("nfc_menus").select("display_name").eq("id", current.menu_id).maybeSingle()
+    : null;
+  const currentLabel = current?.mode === "MENU" ? `Menu Digital — ${menuResult?.data?.display_name ?? "sem nome"}` : current?.destination_url ?? null;
   const allowed = canConfigurePlate({ isAdmin, status: plate.status });
   const status = isConfigurationStatus(search.status) ? search.status : undefined;
   const review = allowed ? parseReview(search) : null;
@@ -65,18 +71,22 @@ export default async function PlatePage({ params, searchParams }: {
       )}
 
       <section aria-labelledby="current-title" className={card}>
-        <h2 id="current-title" className="text-lg font-semibold text-slate-900">Destino publicado</h2>
+        <h2 id="current-title" className="text-lg font-semibold text-slate-900">{current?.mode === "MENU" ? "Configuração publicada" : "Destino publicado"}</h2>
         {currentResult.error ? (
           <p role="alert" className="mt-3 text-sm text-red-700">Não foi possível carregar o destino publicado.</p>
         ) : current ? (
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
-            <dt className="font-medium text-slate-600">Modo</dt><dd>URL direta</dd>
-            <dt className="font-medium text-slate-600">Destino</dt><dd className="break-all font-mono" data-testid="current-destination">{current.destination_url}</dd>
+            <dt className="font-medium text-slate-600">Modo</dt><dd data-testid="current-mode">{current.mode === "MENU" ? "Menu Digital" : "URL direta"}</dd>
+            <dt className="font-medium text-slate-600">{current.mode === "MENU" ? "Menu" : "Destino"}</dt>
+            <dd className={current.mode === "MENU" ? "break-words" : "break-all font-mono"} data-testid="current-destination">{current.mode === "MENU" ? menuResult?.data?.display_name ?? "sem nome" : current.destination_url}</dd>
             <dt className="font-medium text-slate-600">Revisão</dt><dd data-testid="current-revision">{current.revision}</dd>
             <dt className="font-medium text-slate-600">Publicado em</dt><dd>{publishedAt.format(new Date(current.created_at))}</dd>
           </dl>
         ) : (
           <p className="mt-3 text-sm text-slate-600" data-testid="current-destination-empty">Nenhum destino publicado.</p>
+        )}
+        {current?.mode === "MENU" && (
+          <p className="mt-4 max-w-2xl text-sm text-amber-900" data-testid="current-menu-note">{menuNotPublicNote}</p>
         )}
         {allowed && plate.status !== "ACTIVE" && (
           <p className="mt-4 max-w-2xl text-sm text-slate-600" data-testid="not-active-note">
@@ -98,7 +108,7 @@ export default async function PlatePage({ params, searchParams }: {
             </p>
           )}
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
-            <dt className="font-medium text-slate-600">Destino atual</dt><dd className="break-all font-mono">{current?.destination_url ?? "Nenhum"}</dd>
+            <dt className="font-medium text-slate-600">Destino atual</dt><dd className="break-all font-mono">{currentLabel ?? "Nenhum"}</dd>
             <dt className="font-medium text-slate-600">Novo destino</dt><dd className="break-all font-mono font-semibold text-slate-900" data-testid="review-destination">{review.destinationUrl}</dd>
           </dl>
           <p className="mt-4 text-sm text-slate-600">Confira o novo destino. Nada é publicado até você confirmar.</p>

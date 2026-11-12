@@ -68,8 +68,9 @@ export async function testNfcMenus({ users, orgA, orgB, anonymous, sql }) {
     ({ position, type: "WEBSITE", title, destinationUrl, visible });
   const draft = (buttons, displayName = "Café Central") => ({ displayName, description: null, theme: "DARK", buttons });
   const save = (user, menuId, baseRevision, content) => saveMenuDraft(users[user].client, { menuId, baseRevision, content });
-  const publish = (user, menuId, baseDraftRevision, basePublicationRevision, idempotencyKey = newMenuIdempotencyKey("publish")) =>
-    publishMenu(users[user].client, { menuId, baseDraftRevision, basePublicationRevision, idempotencyKey });
+  // Sem placas associadas neste teste: alcance 0 (o alcance e testado em test-nfc-plate-menu-api.mjs, 08B).
+  const publish = (user, menuId, baseDraftRevision, basePublicationRevision, idempotencyKey = newMenuIdempotencyKey("publish"),
+    baseScopeRevision = 0) => publishMenu(users[user].client, { menuId, baseDraftRevision, basePublicationRevision, baseScopeRevision, idempotencyKey });
 
   const equivalence = assertUnicodeEquivalence(sql);
   console.log(`PASS menus: regra de texto equivalente TS x PostgreSQL em ${equivalence.total} textos (${equivalence.accepted} aceitos): veredito, pontos de codigo e NFC`);
@@ -127,7 +128,7 @@ export async function testNfcMenus({ users, orgA, orgB, anonymous, sql }) {
   const lostKey = newMenuIdempotencyKey("publish");
   const controller = new AbortController();
   const lost = await publishMenu({ rpc: (fn, args) => { const p = admin.rpc(fn, args).abortSignal(controller.signal); controller.abort(); return p; } },
-    { menuId: menuA.id, baseDraftRevision: 4, basePublicationRevision: 1, idempotencyKey: lostKey });
+    { menuId: menuA.id, baseDraftRevision: 4, basePublicationRevision: 1, baseScopeRevision: 0, idempotencyKey: lostKey });
   assert.ok(lost.status === "UNKNOWN" || lost.status === "CONFIRMED", JSON.stringify(lost));
   const reconciled = await publish("admin", menuA.id, 4, 1, lostKey);
   assert.equal(reconciled.status, "CONFIRMED"); assert.equal(reconciled.menu.publicationRevision, 2);
@@ -197,7 +198,7 @@ export async function testNfcMenus({ users, orgA, orgB, anonymous, sql }) {
   }
   assert.deepEqual(await save("b", menuA.id, s6.menu.draftRevision, draft([])), { status: "ABORTED", reason: "FORBIDDEN" });
   assert.deepEqual(await publish("none", menuA.id, s6.menu.draftRevision, 3), { status: "ABORTED", reason: "FORBIDDEN" });
-  denied(await anonymous.rpc("nfc_publish_menu", { menu_id: menuA.id, base_draft_revision: 1, base_publication_revision: 0, idempotency_key: "anon-1" }));
+  denied(await anonymous.rpc("nfc_publish_menu", { menu_id: menuA.id, base_draft_revision: 1, base_publication_revision: 0, base_scope_revision: 0, idempotency_key: "anon-1" }));
   console.log("PASS menus: sem INSERT/UPDATE/DELETE/ponteiro pela API (CLIENTE e ADMIN); leitura A/B/sem vinculo/anonimo isolada");
   // Revisao ATUAL: a revogacao posterior deve negar por autorizacao, nao por base desatualizada.
   const latest = success(await admin.from("nfc_menus").select("draft_revision").eq("id", menuA.id).single());

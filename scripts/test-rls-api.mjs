@@ -110,6 +110,12 @@ try {
   const { testNfcMenus } = await import("./test-nfc-menus-api.mjs");
   const { saveMenuDraft } = await import("../src/lib/nfc/menus.ts");
   const { menuA } = await testNfcMenus({ users, orgA, orgB, anonymous, sql });
+  // Associacao placa x menu (08B): MENU administrativo, alcance, concorrencia e isolamento.
+  const { testNfcPlateMenu } = await import("./test-nfc-plate-menu-api.mjs");
+  const { menuPlate } = await testNfcPlateMenu({ users, orgA, orgB, anonymous, sql });
+  const { configurePlateMenu } = await import("../src/lib/nfc/plate-menu-configuration.ts");
+  const reassociate = (user) => configurePlateMenu(users[user].client, { plateId: menuPlate.plateId, baseRevision: menuPlate.revision,
+    menuId: menuPlate.menuId, idempotencyKey: `plate-menu-revoked-${user}-${runId}` });
   const resaveMenu = (user) => saveMenuDraft(users[user].client, { menuId: menuA.id, baseRevision: menuA.draftRevision,
     content: { displayName: null, description: null, theme: "LIGHT", buttons: [] } });
   // Resolver público: conexão real como executor, privilégios mínimos e limites (H2/H6).
@@ -199,6 +205,7 @@ try {
   assert.deepEqual(await reconfigure("admin"), { status: "ABORTED", reason: "FORBIDDEN" });
   assert.deepEqual(success(await admin.from("nfc_plate_configurations").select("id").in("organization_id", [orgA, orgB])), []);
   assert.deepEqual(await resaveMenu("admin"), { status: "ABORTED", reason: "FORBIDDEN" });
+  assert.deepEqual(await reassociate("admin"), { status: "ABORTED", reason: "FORBIDDEN" });
   assert.deepEqual(success(await admin.from("nfc_menus").select("id").in("organization_id", [orgA, orgB])), []);
   assert.equal((await admin.auth.getSession()).data.session.access_token, adminTokenBefore);
   passed("Revogação de administrador sem renovar sessão");
@@ -219,6 +226,16 @@ try {
       // Revisoes sao imutaveis por trigger. Somente nesta transacao local de limpeza, o
       // proprietario desliga ESSE trigger, zera o ponteiro e remove as revisoes por UUID.
       sql(`begin;
+        alter table public.nfc_security_blocks disable trigger nfc_security_blocks_guard;
+        delete from public.nfc_security_blocks where organization_id in (${organizations});
+        alter table public.nfc_security_blocks enable trigger nfc_security_blocks_guard;
+        alter table public.nfc_plate_status_transitions disable trigger nfc_plate_status_transitions_immutable;
+        delete from public.nfc_plate_status_transitions where organization_id in (${organizations});
+        alter table public.nfc_plate_status_transitions enable trigger nfc_plate_status_transitions_immutable;
+        alter table public.nfc_plate_configurations disable trigger nfc_plate_configurations_immutable;
+        update public.nfc_plates set current_configuration_id = null, configuration_revision = 0 where organization_id in (${organizations});
+        delete from public.nfc_plate_configurations where organization_id in (${organizations});
+        alter table public.nfc_plate_configurations enable trigger nfc_plate_configurations_immutable;
         alter table public.nfc_menus disable trigger nfc_menus_guard;
         alter table public.nfc_menu_publications disable trigger nfc_menu_publications_immutable;
         alter table public.nfc_menu_publication_buttons disable trigger nfc_menu_publication_buttons_immutable;
@@ -230,16 +247,6 @@ try {
         alter table public.nfc_menu_publication_buttons enable trigger nfc_menu_publication_buttons_immutable;
         alter table public.nfc_menu_publications enable trigger nfc_menu_publications_immutable;
         alter table public.nfc_menus enable trigger nfc_menus_guard;
-        alter table public.nfc_security_blocks disable trigger nfc_security_blocks_guard;
-        delete from public.nfc_security_blocks where organization_id in (${organizations});
-        alter table public.nfc_security_blocks enable trigger nfc_security_blocks_guard;
-        alter table public.nfc_plate_status_transitions disable trigger nfc_plate_status_transitions_immutable;
-        delete from public.nfc_plate_status_transitions where organization_id in (${organizations});
-        alter table public.nfc_plate_status_transitions enable trigger nfc_plate_status_transitions_immutable;
-        alter table public.nfc_plate_configurations disable trigger nfc_plate_configurations_immutable;
-        update public.nfc_plates set current_configuration_id = null, configuration_revision = 0 where organization_id in (${organizations});
-        delete from public.nfc_plate_configurations where organization_id in (${organizations});
-        alter table public.nfc_plate_configurations enable trigger nfc_plate_configurations_immutable;
         delete from public.nfc_plates where organization_id in (${organizations});
         delete from public.digital_channels where organization_id in (${organizations});
         delete from public.locations where organization_id in (${organizations});
