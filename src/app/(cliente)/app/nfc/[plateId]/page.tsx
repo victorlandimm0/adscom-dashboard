@@ -7,7 +7,7 @@ import { plateStatusLabel } from "@/lib/nfc/status";
 import { canConfigurePlate, configurationMessages, isConfigurationStatus, parseReview } from "@/lib/nfc/plate-configuration-flow";
 import { publishPlateDestination, reviewPlateDestination } from "../actions";
 import { NfcSubmit } from "../submit-button";
-import { menuNotPublicNote } from "@/lib/nfc/plate-configuration-view";
+import { menuPublicNote } from "@/lib/nfc/plate-configuration-view";
 
 const publishedAt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 const card = "mt-6 rounded-xl border border-slate-200 bg-white p-6 sm:p-8";
@@ -86,7 +86,7 @@ export default async function PlatePage({ params, searchParams }: {
           <p className="mt-3 text-sm text-slate-600" data-testid="current-destination-empty">Nenhum destino publicado.</p>
         )}
         {current?.mode === "MENU" && (
-          <p className="mt-4 max-w-2xl text-sm text-amber-900" data-testid="current-menu-note">{menuNotPublicNote}</p>
+          <p className="mt-4 max-w-2xl text-sm text-slate-600" data-testid="current-menu-note">{menuPublicNote}</p>
         )}
         {allowed && plate.status !== "ACTIVE" && (
           <p className="mt-4 max-w-2xl text-sm text-slate-600" data-testid="not-active-note">

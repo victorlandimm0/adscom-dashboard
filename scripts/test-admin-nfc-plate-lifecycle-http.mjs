@@ -47,6 +47,11 @@ export async function testAdminNfcPlateLifecycleUi({ users, orgA, orgB, sql, ses
     const page = await browser.request(url.pathname + url.search);
     assert.equal(page.response.status, 200);
     assert.ok(page.html.includes('data-testid="activation-review"'));
+    // 08C: texto atualizado (endereco publico e bloqueios de destino existem e sao verificados na confirmacao).
+    const reviewText = page.html.replaceAll("<!-- -->", "");
+    assert.ok(reviewText.includes("O endereço público da placa passa a levar ao destino direto ou ao Menu Digital publicado.")
+      && reviewText.includes("Na confirmação são verificados o bloqueio de segurança da placa e os bloqueios de destino")
+      && !reviewText.includes("bloqueio de destinos ainda não existe") && !reviewText.includes("ainda não está disponível"), "texto da revisao atualizado");
     return { url, page, form: confirmForm(page.html) };
   };
 

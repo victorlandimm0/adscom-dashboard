@@ -1,5 +1,54 @@
 # Etapa 03 — operação e validação da fundação de dados
 
+## V1 NFC — incremento 08C: resolver e página pública do Menu Digital (12/11/2026)
+
+Nova migration `20261117000100_nfc_menu_public_resolver.sql`, aplicada por `npm run db:migrate` **somente no ambiente local**; pendente no remoto junto com as dos incrementos 1–08B.
+
+- **Entrada única**: `/p/{codigo}` (mesmo Route Handler, GET/HEAD). Não existe rota de menu; a query string é ignorada (`?menu=…&preview=true` não muda nada).
+- **Resolver (C1)**: `resolve_plate` continua STABLE, DEFINER de `nfc_resolver_owner` e executado só por `nfc_resolver_executor`. O ramo **DIRECT é idêntico ao do incremento 7**. No ramo MENU:
+  - lê somente a publicação **vigente** (ponteiro e revisão) do menu da **mesma organização** da placa;
+  - devolve `{"kind":"MENU","menu":{name, description, theme, buttons:[{type,title,url}]}}`, sem identificadores, revisões, posições, ocultos ou autoria;
+  - inclui só os botões visíveis, dos tipos implementados, com destino HTTPS válido, host não público e **sem bloqueio aberto agora**;
+  - sem botão utilizável, devolve indisponível (404 neutro, corpo idêntico).
+
+  Tudo numa única visão do banco: uma publicação concorrente aparece inteira, a antiga ou a nova. **Bloqueios nunca alteram a publicação**; só filtram o que aparece em cada acesso, e o desbloqueio restaura o botão sem republicar.
+- **Permissões mínimas (C2)**: o dono do resolver lê, por coluna, apenas:
+  - `menu_id` nas configurações;
+  - `id, organization_id, current_publication_id, publication_revision` em menus;
+  - cabeçalho da publicação (`id, organization_id, menu_id, revision, display_name, description, theme`);
+  - botões da publicação.
+
+  Por RLS, só alcança menus de placas ACTIVE, **somente a publicação apontada** e **somente botões visíveis**. Nada de rascunhos, histórico, autoria, chaves, hashes ou alcance. O executor continua sem tabelas e só executa `resolve_plate`.
+- **C4, três camadas**:
+  1. **Trigger** (estrutural): placa ACTIVE em MENU aponta para menu com publicação vigente. Substitui a barreira temporária do 08B e não avalia bloqueios.
+  2. **RPCs**: ativação, reativação e troca para MENU em placa ACTIVE exigem, **no instante da confirmação**, pelo menos 1 botão visível, válido e desbloqueado (`menu_public_state`: PT422 se nenhum for válido, PT423 se todos estiverem bloqueados).
+  3. **Resolver**: verificação dinâmica em cada acesso.
+
+  Um bloqueio posterior à ativação é permitido e passa a valer no acesso seguinte (página neutra se não sobrar botão).
+- **Troca de modo (C3)**: `nfc_configure_plate_menu` passa a aceitar placa ACTIVE para CLIENTE vinculado (Opção A) e ADMIN, com a pré-condição acima. Placas não ativas continuam exclusivas de ADMIN. Mesma assinatura de idempotência; DIRECT inalterado.
+- **Impacto de bloqueios (C9)**: `block_destination` (mesmo contrato e mesmos códigos) conta uma vez cada placa da organização, em **qualquer estado**, cuja configuração vigente é DIRECT com a URL **ou** MENU cuja publicação vigente tem botão **visível** com a URL. Ocultos e publicações antigas não contam; outras organizações também não. Registros já gravados (`affected_plates_at_apply`) são imutáveis: episódios anteriores ao 08C refletem a regra antiga (só DIRECT). A tela do ADMIN separa "Placas afetadas no bloqueio (registro histórico)" de "Placas com este destino agora (direto e Menu Digital)".
+- **Página pública (C5–C7, C10–C12)**:
+  - HTML gerado no servidor com escape de texto e de atributos, **sem JavaScript**, sem imagens nem recursos externos;
+  - identidade neutra (inicial do nome em círculo), nome, descrição, botões arredondados com ícone SVG ADSCOM embutido, título e seta, rodapé `Powered by ADSCOM`;
+  - tema claro ou escuro definido pela publicação;
+  - links na mesma aba com `rel="noopener noreferrer nofollow"` e `referrerpolicy="no-referrer"`;
+  - 200 com `no-store`, `no-referrer`, `noindex, nofollow`, `nosniff` e CSP `default-src 'none'; style-src 'sha256-…'; img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  - HEAD com os mesmos cabeçalhos e sem corpo; sem cookies;
+  - resposta do banco fora do contrato resulta em 503 neutro (C8).
+- **Concorrência observada** (transação segurada × API, `scripts/test-nfc-menu-resolver-api.mjs`):
+  - Bloqueio × ativação, ativação × bloqueio, reativação × bloqueio e troca para MENU × bloqueio: a transação segurada recebeu **40001 no commit** e a operação pela API confirmou antes. Nenhum 40001 do PostgREST apareceu nos logs. Os desfechos são coerentes: transição se e somente se ACTIVE, e placa ativa com o único destino bloqueado mostra a página neutra.
+  - Associação segurada × publicação pela API: a API esperou a trava do menu, recebeu **40001**, e o **PostgREST repetiu a transação** (comprovado pelos logs: 40001 seguido de PT409 no mesmo processo). Resultado `REVISION_CONFLICT`, sem publicação nova.
+  - Publicação segurada × 6 resoluções simultâneas: versão anterior inteira durante a transação e nova inteira após o commit, nunca mistura.
+- **Telas**: o aviso "página pública ainda não disponível" foi removido. A revisão de ativação mostra o menu, e o detalhe da placa explica que destinos bloqueados são omitidos a cada acesso. Não há editor nem formulário de associação (08D).
+
+Validação local: pgTAP 1177/1177 (13 arquivos, 102 novos em `013_nfc_menu_public_resolver.test.sql`; `011` e `012` atualizados ao contrato do 08C), 71/71 unitários, lint, TypeScript, build, `npm run test:rls:api` e `npm run test:dashboard` (152 PASS). Revisão visual da página em desktop e celular, temas claro e escuro, foco por teclado e console sem erros, com dados temporários locais removidos ao final.
+
+**Limitações e riscos residuais**:
+- Uma página entregue antes de um bloqueio mantém o link até ser recarregada: os botões apontam direto ao destino, sem coletor de cliques.
+- Sem logo (08E) e sem os demais tipos: Google, WhatsApp, Instagram, Localização e Telefone ficam fora da página até seus incrementos (falha fechada).
+- O teste de concorrência usa um pool de no máximo 3 conexões porque o executor tem `CONNECTION LIMIT 5` (H6). Uma tentativa com 6 conexões recebeu 53300, como projetado.
+- Continuam valendo as condições de produção do incremento 7 (rate limiting, domínio e hosts reais, pooler e TLS, senha do executor por operação autorizada).
+
 ## V1 NFC — incremento 08B: associação entre placas e menus (12/11/2026)
 
 Nova migration `20261116000100_nfc_plate_menu_association.sql`, aplicada por `npm run db:migrate` **somente no ambiente local**; pendente no remoto junto com as dos incrementos 1–08A. Resolver público inalterado.

@@ -54,9 +54,9 @@ select ok((select prosecdef and pg_get_userbyid(proowner)='nfc_configuration_own
 select ok((select prosecdef and pg_get_userbyid(proowner)='nfc_menu_owner'
   from pg_proc where oid='nfc_private.publish_menu(uuid,bigint,bigint,bigint,text)'::regprocedure),'Publicacao continua do nfc_menu_owner');
 select ok(not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f',p.proowner))) a
-  where p.proname in ('nfc_configure_plate_menu','configure_plate_menu','guard_plate_menu_not_public','publish_menu','nfc_publish_menu')
+  where p.proname in ('nfc_configure_plate_menu','configure_plate_menu','guard_plate_menu_published','publish_menu','nfc_publish_menu')
     and a.grantee = 0 and a.privilege_type = 'EXECUTE'),'PUBLIC sem EXECUTE nas rotinas do 08B');
-select ok(not has_function_privilege('authenticated','nfc_private.guard_plate_menu_not_public()','EXECUTE'),'Guarda nao executavel diretamente');
+select ok(not has_function_privilege('authenticated','nfc_private.guard_plate_menu_published()','EXECUTE'),'Guarda nao executavel diretamente');
 -- N5: dono de configuracao com acesso MINIMO a nfc_menus.
 select ok(has_column_privilege('nfc_configuration_owner','public.nfc_menus',c,'SELECT'),'Dono de configuracao le nfc_menus.'||c)
   from unnest(array['id','organization_id','current_publication_id','publication_revision','scope_revision']) c;
@@ -67,13 +67,14 @@ select ok(has_column_privilege('nfc_configuration_owner','public.nfc_menus','sco
   and not has_column_privilege('nfc_configuration_owner','public.nfc_menus','draft_revision','UPDATE')
   and not has_column_privilege('nfc_configuration_owner','public.nfc_menus','organization_id','UPDATE')
   and not has_table_privilege('nfc_configuration_owner','public.nfc_menus','INSERT,DELETE,TRUNCATE'),'Dono de configuracao altera somente scope_revision');
--- Separacao: o dono de menus segue sem placas/configuracoes; o resolver nao alcanca menus nem menu_id (08C).
+-- Separacao: o dono de menus segue sem placas/configuracoes. Desde o 08C o DONO do resolver le colunas minimas de menus
+-- (013); o executor e anon continuam sem acesso.
 select ok(not has_table_privilege('nfc_menu_owner',t,'SELECT,INSERT,UPDATE,DELETE') and not has_any_column_privilege('nfc_menu_owner',t,'SELECT,INSERT,UPDATE'),
   'nfc_menu_owner sem acesso a '||t) from unnest(array['public.nfc_plates','public.nfc_plate_configurations']) t;
 select ok(not has_any_column_privilege(r,'public.nfc_menus','SELECT') and not has_column_privilege(r,'public.nfc_plate_configurations','menu_id','SELECT'),
-  r||' sem acesso a menus nem a menu_id') from unnest(array['nfc_resolver_owner','nfc_resolver_executor','anon']) r;
--- O dono do ciclo de vida le a configuracao vigente inteira desde o incremento 4 (grant de tabela), mas nao menus.
-select ok(not has_any_column_privilege('nfc_lifecycle_owner','public.nfc_menus','SELECT,UPDATE'),'nfc_lifecycle_owner sem acesso a menus');
+  r||' sem acesso a menus nem a menu_id') from unnest(array['nfc_resolver_executor','anon']) r;
+-- Desde o 08C o dono do ciclo de vida le colunas minimas de menus (C4/C9, ver 013), sem nunca alterar menus.
+select ok(not has_any_column_privilege('nfc_lifecycle_owner','public.nfc_menus','UPDATE,INSERT'),'nfc_lifecycle_owner nao altera menus');
 select ok(has_function_privilege('nfc_configuration_owner','nfc_private.is_menu_text(text,integer)','EXECUTE')
   and not has_function_privilege('authenticated','nfc_private.is_menu_text(text,integer)','EXECUTE'),'Regra de texto: dono de configuracao (CHECK), nao authenticated');
 select ok(not has_any_column_privilege('authenticated','public.nfc_menus','UPDATE,INSERT')
@@ -102,13 +103,13 @@ select throws_ok(format($$insert into public.nfc_plate_configurations(organizati
 select throws_ok(format($$insert into public.nfc_plate_configurations(organization_id,plate_id,revision,mode,menu_id,idempotency_key,request_hash,created_by)
   values ('2b000000-0000-4000-8000-000000000001','4b000000-0000-4000-8000-000000000001',9,'MENU',%L,'pm-st-x',repeat('a',64),'1b000000-0000-4000-8000-000000000003')$$,
   (select id from mn where n='MB')),'23503',null,'Placa de A nao aponta para menu de B (FK composta)');
--- Barreira N1 contra DML privilegiado direto: nenhuma combinacao ACTIVE + MENU.
+-- Invariante estrutural (08C substitui a barreira N1): ACTIVE + MENU somente com menu publicado, mesmo em DML direto.
 savepoint n1;
 insert into public.nfc_plate_configurations(id,organization_id,plate_id,revision,mode,menu_id,idempotency_key,request_hash,created_by)
 select '5b000000-0000-4000-8000-000000000099','2b000000-0000-4000-8000-000000000001','4b000000-0000-4000-8000-000000000003',2,'MENU',id,'pm-st-n1',repeat('a',64),'1b000000-0000-4000-8000-000000000003'
-from mn where n='M1';
+from mn where n='M3';
 select throws_ok($$update public.nfc_plates set configuration_revision=2, current_configuration_id='5b000000-0000-4000-8000-000000000099'
-  where id='4b000000-0000-4000-8000-000000000003'$$,'23514',null,'Ponteiro de placa ACTIVE para MENU recusado mesmo ao proprietario');
+  where id='4b000000-0000-4000-8000-000000000003'$$,'23514',null,'Ponteiro de placa ACTIVE para menu NAO publicado recusado mesmo ao proprietario');
 rollback to savepoint n1;
 
 -- ===== ADMIN: associar, compartilhar, trocar, desassociar =====
@@ -126,7 +127,7 @@ select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-80
 select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000001',1,(select id from mn where n='M3'),'pm-a1-m3')$$,'PT422',null,'Menu nao publicado: PT422 (N2)');
 select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000001',1,(select id from mn where n='MB'),'pm-a1-mb')$$,'42501',null,'Menu de outra empresa: negacao uniforme');
 select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000001',1,'4b000000-0000-4000-8000-0000000000ff','pm-a1-nx')$$,'42501',null,'Menu inexistente: negacao uniforme');
-select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000003',1,(select id from mn where n='M1'),'pm-a3')$$,'PT422',null,'N1: placa ACTIVE nao recebe MENU');
+select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000003',1,(select id from mn where n='M3'),'pm-a3')$$,'PT422',null,'Placa ACTIVE: menu nao publicado recusado (PT422)');
 select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000001',1,(select id from mn where n='M1'),'chave invalida')$$,'22023',null,'Chave malformada');
 -- Compartilhamento entre unidades (Q2) e placa INACTIVE.
 select is((public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000002',0,(select id from mn where n='M1'),'pm-a2'))->'current'->>'mode','MENU','P2 (outra unidade) compartilha M1');
@@ -149,12 +150,10 @@ select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-80
 select is((select string_agg(p.public_code, ',' order by p.public_code) from public.nfc_plates p join public.nfc_plate_configurations c on c.id=p.current_configuration_id
   where c.menu_id=(select id from mn where n='M1')),'mnuDDDDDDDDDDDDDDDDDDQ','Alcance derivado da configuracao vigente (sem tabela paralela)');
 
--- N1: ativacao e reativacao de placa em MENU recusadas.
-select throws_ok($$select public.nfc_activate_plate('4b000000-0000-4000-8000-000000000001','PREPARED',3,'pm-act-1')$$,'PT422',null,'Ativacao de placa em MENU recusada (PT422)');
-select throws_ok($$select public.nfc_activate_plate('4b000000-0000-4000-8000-000000000004','INACTIVE',1,'pm-act-4')$$,'PT422',null,'Reativacao de placa em MENU recusada (PT422)');
+-- Ativacao/reativacao em MENU: contrato do 08C em 013_nfc_menu_public_resolver.test.sql.
 select is((public.nfc_activate_plate('4b000000-0000-4000-8000-000000000002','PREPARED',2,'pm-act-2'))->>'outcome','COMMITTED','Placa desassociada (DIRECT) ativa normalmente');
--- ACTIVE em DIRECT nao pode ir para MENU (PT422), mas segue configuravel em DIRECT.
-select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000002',2,(select id from mn where n='M1'),'pm-a2-back')$$,'PT422',null,'Placa que ficou ACTIVE nao volta a MENU');
+-- ACTIVE: troca para menu nao publicado recusada (PT422); troca valida coberta no 013.
+select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000002',2,(select id from mn where n='M3'),'pm-a2-back')$$,'PT422',null,'Placa ACTIVE nao vai para menu nao publicado');
 
 -- ===== Publicacao confirma o alcance (N3) =====
 select is((public.nfc_save_menu_draft((select id from mn where n='M1'),2,jsonb_build_object('displayName','Menu M1 v2','description',null,'theme','LIGHT','buttons',
@@ -204,7 +203,7 @@ select is((select count(*)::int from public.nfc_menu_publications where idempote
 
 -- ===== CLIENTE A, CLIENTE B, sem vinculo e anonimo =====
 set local request.jwt.claims = '{"sub":"1b000000-0000-4000-8000-000000000001","role":"authenticated"}';
-select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000003',1,(select id from mn where n='M1'),'pm-c-3')$$,'42501',null,'CLIENTE nao configura MENU em placa ACTIVE propria (N1)');
+select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000003',1,(select id from mn where n='M3'),'pm-c-3')$$,'PT422',null,'CLIENTE em placa ACTIVE propria: menu nao publicado (PT422)');
 select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000001',4,(select id from mn where n='M1'),'pm-c-1')$$,'42501',null,'CLIENTE nao configura MENU em placa PREPARED propria');
 select is((public.nfc_configure_plate_direct('4b000000-0000-4000-8000-000000000003',1,'pm-c-direct','https://ativa.example.com/novo'))->'current'->>'revision','2','CLIENTE segue configurando DIRECT em placa ACTIVE');
 select is((select count(*)::int from public.nfc_plate_configurations where organization_id='2b000000-0000-4000-8000-000000000001' and menu_id is not null),7,'CLIENTE A le o menu_id das configuracoes de A');
@@ -226,23 +225,17 @@ reset role;
 -- Mesmo o proprietario nao faz o alcance regredir (guarda do menu).
 select throws_ok($$update public.nfc_menus set scope_revision=scope_revision-1 where id=(select id from mn where n='M1')$$,'23514',null,'Alcance nao regride');
 
--- ===== Resolver inalterado: MENU nunca e publico no 08B =====
--- Fixture FORCADA (trigger N1 desligado SO nesta transacao descartada) simula o pior caso: placa ACTIVE em MENU.
-alter table public.nfc_plates disable trigger nfc_plates_menu_not_public;
-update public.nfc_plates set status='ACTIVE' where id='4b000000-0000-4000-8000-000000000001';
-alter table public.nfc_plates enable trigger nfc_plates_menu_not_public;
+-- ===== Resolver: DIRECT preservado (MENU publico coberto no 013) =====
 create temp table res(n text primary key, v jsonb) on commit drop;
 grant select, insert on res to nfc_resolver_executor;
 grant nfc_resolver_executor to postgres with inherit false, set true;
 set local role nfc_resolver_executor;
-insert into res values ('ACTIVE em MENU (forcada)', nfc_private.resolve_plate('mnuAAAAAAAAAAAAAAAAAAQ')),
-  ('ACTIVE em DIRECT', nfc_private.resolve_plate('mnuCCCCCCCCCCCCCCCCCCQ')), ('ACTIVE desassociada', nfc_private.resolve_plate('mnuBBBBBBBBBBBBBBBBBBQ'));
+insert into res values ('ACTIVE em DIRECT', nfc_private.resolve_plate('mnuCCCCCCCCCCCCCCCCCCQ')),
+  ('ACTIVE desassociada', nfc_private.resolve_plate('mnuBBBBBBBBBBBBBBBBBBQ')), ('PREPARED em MENU', nfc_private.resolve_plate('mnuAAAAAAAAAAAAAAAAAAQ'));
 reset role;
-select is((select v from res where n='ACTIVE em MENU (forcada)'),'{"kind": "UNAVAILABLE"}'::jsonb,'Resolver: placa em MENU indisponivel (neutro)');
+select is((select v from res where n='PREPARED em MENU'),'{"kind": "UNAVAILABLE"}'::jsonb,'Resolver: placa nao ativa em MENU indisponivel');
 select is((select v from res where n='ACTIVE em DIRECT'),'{"kind": "REDIRECT", "url": "https://ativa.example.com/novo"}'::jsonb,'Resolver: DIRECT preservado');
 select is((select v from res where n='ACTIVE desassociada'),'{"kind": "REDIRECT", "url": "https://direto.example.com/"}'::jsonb,'Resolver: placa desassociada redireciona');
-select throws_ok($$update public.nfc_plates set location_id=location_id, current_configuration_id=current_configuration_id where id='4b000000-0000-4000-8000-000000000001'$$,
-  '23514',null,'Com a barreira ligada, a combinacao forcada nao sobrevive a nova alteracao de ponteiro');
 
 select * from finish();
 rollback;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { classifyPlateMenuData, classifyPlateMenuError, configurePlateMenu, isConfigurePlateMenuRequest, newPlateMenuIdempotencyKey }
   from "../src/lib/nfc/plate-menu-configuration.ts";
-import { describeConfiguration, loadCurrentConfigurations, menuNotPublicNote } from "../src/lib/nfc/plate-configuration-view.ts";
+import { describeConfiguration, loadCurrentConfigurations, loadMenuPublicDestinations, menuPublicNote } from "../src/lib/nfc/plate-configuration-view.ts";
 import { classifyConfigurationData } from "../src/lib/nfc/plate-configuration.ts";
 
 const plateId = "4b000000-0000-4000-8000-000000000001";
@@ -56,7 +56,7 @@ test("exibicao da configuracao vigente: DIRECT e MENU, falha explicita", async (
   assert.equal(describeConfiguration({ mode: "DIRECT", destinationUrl: "https://a.example.com/" }), "https://a.example.com/");
   assert.equal(describeConfiguration({ mode: "MENU", menuId, menuName: "Café" }), "Menu Digital — Café");
   assert.equal(describeConfiguration({ mode: "MENU", menuId, menuName: null }), "Menu Digital — sem nome");
-  assert.match(menuNotPublicNote, /não pode ser ativada/);
+  assert.match(menuPublicNote, /omitidos a cada acesso/);
   const tables = {
     nfc_plate_configurations: [{ id: "c1", mode: "DIRECT", destination_url: "https://a.example.com/", menu_id: null },
       { id: "c2", mode: "MENU", destination_url: null, menu_id: menuId }],
@@ -70,4 +70,22 @@ test("exibicao da configuracao vigente: DIRECT e MENU, falha explicita", async (
   assert.deepEqual(map.get("c1"), { mode: "DIRECT", destinationUrl: "https://a.example.com/" });
   assert.deepEqual(map.get("c2"), { mode: "MENU", menuId, menuName: "Café" });
   assert.equal(await loadCurrentConfigurations(fake("nfc_menus"), "org", ["c1", "c2"]), undefined, "falha de leitura nao e inferida");
+});
+
+test("C9 na tela: destinos visiveis da publicacao vigente por menu; falha explicita", async () => {
+  const data = {
+    nfc_menus: [{ id: "m1", current_publication_id: "p1" }, { id: "m2", current_publication_id: null }],
+    nfc_menu_publication_buttons: [{ publication_id: "p1", destination_url: "https://a.example.com/" }, { publication_id: "p1", destination_url: "https://a.example.com/" }],
+  };
+  const calls = [];
+  const fake = (fail) => ({ from: (table) => ({ select: () => {
+    const chain = { eq: (column, value) => { calls.push([table, column, value]); return chain; },
+      in: async () => fail === table ? { data: null, error: { code: "42501" } } : { data: data[table], error: null } };
+    return chain;
+  } }) });
+  const map = await loadMenuPublicDestinations(fake(), "org", ["m1", "m2"]);
+  assert.deepEqual([...map.get("m1")], ["https://a.example.com/"], "mesma URL em varios botoes conta uma vez");
+  assert.deepEqual([...map.get("m2")], [], "menu sem publicacao vigente nao tem destinos");
+  assert.ok(calls.some(([table, column, value]) => table === "nfc_menu_publication_buttons" && column === "visible" && value === true), "somente visiveis");
+  assert.equal(await loadMenuPublicDestinations(fake("nfc_menu_publication_buttons"), "org", ["m1"]), undefined);
 });

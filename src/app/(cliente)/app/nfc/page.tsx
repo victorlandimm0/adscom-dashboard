@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { completeList } from "@/lib/admin/complete-list";
 import { plateStatusLabel } from "@/lib/nfc/status";
 import { configurationMessages } from "@/lib/nfc/plate-configuration-flow";
-import { describeConfiguration, loadCurrentConfigurations, menuNotPublicNote } from "@/lib/nfc/plate-configuration-view";
+import { describeConfiguration, loadCurrentConfigurations } from "@/lib/nfc/plate-configuration-view";
 
 export default async function NfcPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   // A página valida sessão/contexto; o layout não é a barreira de autorização.
@@ -55,7 +55,6 @@ async function PlateList({ organizationId }: { organizationId: string }) {
                 : !configuration ? "Destino indisponível no momento"
                 : configuration.mode === "DIRECT" ? `Destino — ${configuration.destinationUrl}` : describeConfiguration(configuration)}
             </p>
-            {configuration?.mode === "MENU" && <p className="mt-1 text-sm text-amber-900" data-testid="plate-menu-note">{menuNotPublicNote}</p>}
             <Link href={`/app/nfc/${plate.id}`} prefetch={false}
               className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-medium text-teal-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-teal-700">
               Ver configuração<span className="sr-only"> da placa {plate.public_code}</span>

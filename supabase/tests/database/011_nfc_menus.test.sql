@@ -30,11 +30,14 @@ select ok(not has_table_privilege(r,t,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,
        unnest(array['authenticated','anon','service_role']) r;
 select ok(not has_table_privilege(r,t,'SELECT') and not has_any_column_privilege(r,t,'SELECT'),r||' sem leitura de '||t)
   from unnest(array['public.nfc_menus','public.nfc_menu_draft_buttons','public.nfc_menu_publications','public.nfc_menu_publication_buttons']) t,
-       unnest(array['anon','service_role','nfc_resolver_owner','nfc_resolver_executor','nfc_lifecycle_owner']) r;
+       unnest(array['anon','service_role','nfc_resolver_executor']) r;
+-- 08C: resolver, ciclo de vida e configuracao leem colunas MINIMAS de menus/publicacoes (013); rascunhos nunca.
+select ok(not has_table_privilege(r,'public.nfc_menu_draft_buttons','SELECT') and not has_any_column_privilege(r,'public.nfc_menu_draft_buttons','SELECT'),
+  r||' sem leitura de rascunhos') from unnest(array['nfc_resolver_owner','nfc_lifecycle_owner','nfc_configuration_owner']) r;
 -- 08B: o dono de configuracao le somente colunas minimas de nfc_menus (alcance); nada das demais tabelas de menu.
 select ok(not has_table_privilege('nfc_configuration_owner',t,'SELECT') and not has_any_column_privilege('nfc_configuration_owner',t,'SELECT'),
   'nfc_configuration_owner sem leitura de '||t)
-  from unnest(array['public.nfc_menu_draft_buttons','public.nfc_menu_publications','public.nfc_menu_publication_buttons']) t;
+  from unnest(array['public.nfc_menu_draft_buttons']) t;
 select ok(has_function_privilege('authenticated',f,'EXECUTE') and not has_function_privilege('anon',f,'EXECUTE')
   and not has_function_privilege('service_role',f,'EXECUTE'),'Somente authenticated executa '||f)
   from unnest(array['public.nfc_create_menu(uuid,text)','public.nfc_save_menu_draft(uuid,bigint,jsonb)',

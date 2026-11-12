@@ -113,6 +113,9 @@ try {
   // Associacao placa x menu (08B): MENU administrativo, alcance, concorrencia e isolamento.
   const { testNfcPlateMenu } = await import("./test-nfc-plate-menu-api.mjs");
   const { menuPlate } = await testNfcPlateMenu({ users, orgA, orgB, anonymous, sql });
+  // Resolver/pagina do menu (08C): concorrencia real entre ativacao, troca de modo, publicacao e bloqueio.
+  const { testNfcMenuResolverConcurrency } = await import("./test-nfc-menu-resolver-api.mjs");
+  await testNfcMenuResolverConcurrency({ users, orgA, sql, executorUrl });
   const { configurePlateMenu } = await import("../src/lib/nfc/plate-menu-configuration.ts");
   const reassociate = (user) => configurePlateMenu(users[user].client, { plateId: menuPlate.plateId, baseRevision: menuPlate.revision,
     menuId: menuPlate.menuId, idempotencyKey: `plate-menu-revoked-${user}-${runId}` });

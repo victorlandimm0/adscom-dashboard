@@ -34,7 +34,7 @@ export async function testNfcPlateMenu({ users, orgA, orgB, anonymous, sql }) {
   const unpublished = (await createMenu(admin, { organizationId: orgA, idempotencyKey: newMenuIdempotencyKey("create") })).menu.id;
   const mb = await publishedMenu(orgB, "MenuB");
 
-  // Basico: associacao, replay, N1/N2, isolamento e ativacao recusada.
+  // Basico: associacao, replay, N2, isolamento e ativacao em MENU (08C).
   const p1 = plate(orgA);
   const k1 = newPlateMenuIdempotencyKey();
   const first = await associate("admin", p1, 0, m1, k1);
@@ -49,15 +49,16 @@ export async function testNfcPlateMenu({ users, orgA, orgB, anonymous, sql }) {
   assert.equal((await configurePlateDirect(admin, { plateId: activePlate, baseRevision: 0, idempotencyKey: newIdempotencyKey(),
     destinationUrl: "https://ativa-08b.example.com/" })).status, "CONFIRMED");
   sql(`update public.nfc_plates set status = 'ACTIVE' where id = '${activePlate}';`);
-  assert.deepEqual(await associate("admin", activePlate, 1, m1), { status: "ABORTED", reason: "MENU_UNAVAILABLE" }, "N1: ACTIVE nao recebe MENU");
-  const activation = await admin.rpc("nfc_activate_plate", { plate_id: p1, expected_status: "PREPARED", base_configuration_revision: 1, idempotency_key: "act-08b-1" });
-  assert.equal(activation.error?.code, "PT422", "N1: ativacao em MENU recusada");
+  assert.deepEqual(await associate("admin", activePlate, 1, unpublished), { status: "ABORTED", reason: "MENU_UNAVAILABLE" }, "ACTIVE: menu nao publicado");
+  // 08C (C2): menu publicado com botao utilizavel => ativacao em MENU permitida.
+  const activation = await admin.rpc("nfc_activate_plate", { plate_id: p1, expected_status: "PREPARED", base_configuration_revision: 1, idempotency_key: `act-08b-1-${Date.now()}` });
+  assert.equal(activation.error, null); assert.equal(activation.data.outcome, "COMMITTED");
   const clientDirect = await configurePlateDirect(users.a.client, { plateId: activePlate, baseRevision: 1, idempotencyKey: newIdempotencyKey(),
     destinationUrl: "https://ativa-08b.example.com/novo" });
   assert.equal(clientDirect.status, "CONFIRMED", "CLIENTE segue com DIRECT em placa ACTIVE");
   assert.deepEqual(success(await users.b.client.from("nfc_plate_configurations").select("menu_id").eq("plate_id", p1)), []);
   assert.equal(success(await users.a.client.from("nfc_plate_configurations").select("menu_id").eq("plate_id", p1)).length, 1);
-  console.log("PASS placa x menu: associacao/replay/23505, menu nao publicado e de outra empresa, CLIENTE/B/sem vinculo/anonimo negados, N1 (ACTIVE e ativacao) e DIRECT do CLIENTE preservado");
+  console.log("PASS placa x menu: associacao/replay/23505, menu nao publicado e de outra empresa, CLIENTE/B/sem vinculo/anonimo negados, ACTIVE com menu nao publicado recusado, ativacao em MENU (08C) e DIRECT do CLIENTE preservado");
 
   // Concorrencia 1: mesma placa, quatro associacoes simultaneas sobre a mesma base -> uma vence.
   const p2 = plate(orgA);

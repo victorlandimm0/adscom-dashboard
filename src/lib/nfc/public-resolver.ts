@@ -1,4 +1,5 @@
 import pg from "pg"; // CommonJS: importacao padrao funciona no Node (node --test) e no Next.
+import { isMenuText, menuTextLimits } from "./menu-text.ts";
 import { isHttpsDestination } from "./plate-configuration.ts";
 
 // Resolver publico NFC/QR (P4/H2). Uso EXCLUSIVO do servidor: conecta ao PostgreSQL como
@@ -6,9 +7,15 @@ import { isHttpsDestination } from "./plate-configuration.ts";
 // chega ao navegador; nenhum destino e consultado (sem fetch, HEAD ou DNS). Sem logs: codigo publico
 // e URL de destino nunca sao registrados.
 
-// Decisao interna (H9): "kind" extensivel; o menu digital acrescentara um novo tipo no futuro.
+// Menu publico (08C, C1): somente o que a pagina exibe. Sem identificadores, revisoes, posicoes, ocultos ou autoria.
+export const publicMenuButtonTypes = ["WEBSITE", "SCHEDULING", "FOOD_MENU"] as const;
+export type PublicMenuButton = { type: (typeof publicMenuButtonTypes)[number]; title: string; url: string };
+export type PublicMenu = { name: string; description: string | null; theme: "LIGHT" | "DARK"; buttons: PublicMenuButton[] };
+
+// Decisao interna (H9): "kind" extensivel.
 export type ResolverDecision =
   | { kind: "REDIRECT"; url: string }
+  | { kind: "MENU"; menu: PublicMenu }
   | { kind: "UNAVAILABLE" }
   | { kind: "ERROR" }; // infraestrutura indisponivel ou resposta inesperada (fail closed => 503)
 
@@ -44,6 +51,30 @@ function defaultQuery(): ResolverQuery | null {
   };
 }
 
+const exactKeys = (value: object, keys: string[]) => {
+  const own = Object.keys(value).sort();
+  return own.length === keys.length && [...keys].sort().every((key, index) => key === own[index]);
+};
+
+// C8: o mesmo contrato do banco, verificado de novo aqui. Qualquer desvio => null (a resposta vira 503 neutro).
+export function readPublicMenu(value: unknown): PublicMenu | null {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !exactKeys(value, ["name", "description", "theme", "buttons"])) return null;
+  const m = value as Record<string, unknown>;
+  if (!isMenuText(m.name, menuTextLimits.displayName)) return null;
+  if (!(m.description === null || isMenuText(m.description, menuTextLimits.description))) return null;
+  if (m.theme !== "LIGHT" && m.theme !== "DARK") return null;
+  if (!Array.isArray(m.buttons) || m.buttons.length < 1 || m.buttons.length > 10) return null;
+  const buttons: PublicMenuButton[] = [];
+  for (const raw of m.buttons) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || !exactKeys(raw, ["type", "title", "url"])) return null;
+    const b = raw as Record<string, unknown>;
+    if (!(publicMenuButtonTypes as readonly unknown[]).includes(b.type) || !isMenuText(b.title, menuTextLimits.buttonTitle)
+      || !isHttpsDestination(b.url)) return null;
+    buttons.push({ type: b.type as PublicMenuButton["type"], title: b.title as string, url: b.url as string });
+  }
+  return { name: m.name as string, description: m.description as string | null, theme: m.theme, buttons };
+}
+
 // Valida a resposta do banco; qualquer forma inesperada e tratada como falha (503), nunca como destino.
 export function classifyResolution(row: { executor: unknown; decision: unknown }): ResolverDecision {
   if (row.executor !== resolverExecutorRole) return { kind: "ERROR" };
@@ -52,6 +83,10 @@ export function classifyResolution(row: { executor: unknown; decision: unknown }
   if (decision.kind === "UNAVAILABLE" && Object.keys(decision).length === 1) return { kind: "UNAVAILABLE" };
   if (decision.kind === "REDIRECT" && Object.keys(decision).length === 2 && isHttpsDestination(decision.url)) {
     return { kind: "REDIRECT", url: decision.url };
+  }
+  if (decision.kind === "MENU" && Object.keys(decision).length === 2) {
+    const menu = readPublicMenu(decision.menu);
+    if (menu) return { kind: "MENU", menu };
   }
   return { kind: "ERROR" };
 }
