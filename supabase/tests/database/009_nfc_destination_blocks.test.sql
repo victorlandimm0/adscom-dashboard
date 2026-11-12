@@ -36,7 +36,8 @@ select ok(has_column_privilege('nfc_configuration_owner','public.nfc_security_bl
   from unnest(array['organization_id','target_type','destination_url','released_at']) c;
 select ok(not has_column_privilege('nfc_configuration_owner','public.nfc_security_blocks',c,'SELECT'),'Dono de configuracao NAO le '||c)
   from unnest(array['applied_reason','applied_by','applied_at','apply_idempotency_key','apply_request_hash','released_reason',
-    'released_by','release_idempotency_key','release_request_hash','plate_id','affected_plates_at_apply','id']) c;
+    'released_by','release_idempotency_key','release_request_hash','affected_plates_at_apply','id']) c;
+-- 08D.1: plate_id passou a ser legivel pelo dono de configuracao (bloqueio de PLACA no alcance); ver 014.
 select ok(not has_table_privilege('nfc_configuration_owner','public.nfc_security_blocks','INSERT,UPDATE,DELETE,TRUNCATE')
   and not has_any_column_privilege('nfc_configuration_owner','public.nfc_security_blocks','INSERT,UPDATE'),'Dono de configuracao sem escrita em bloqueios');
 select ok(has_column_privilege('nfc_lifecycle_owner','public.nfc_security_blocks','destination_url','INSERT')

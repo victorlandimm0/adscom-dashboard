@@ -5,6 +5,7 @@ import { completeList } from "@/lib/admin/complete-list";
 import { plateStatusLabel } from "@/lib/nfc/status";
 import { configurationMessages } from "@/lib/nfc/plate-configuration-flow";
 import { describeConfiguration, loadCurrentConfigurations } from "@/lib/nfc/plate-configuration-view";
+import { NfcTabs } from "./tabs";
 
 export default async function NfcPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   // A página valida sessão/contexto; o layout não é a barreira de autorização.
@@ -14,6 +15,7 @@ export default async function NfcPage({ searchParams }: { searchParams: Promise<
     <section aria-labelledby="page-title">
       <p className="text-xs font-semibold uppercase tracking-widest text-teal-800">ADSCOM Dashboard</p>
       <h1 id="page-title" className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">NFC</h1>
+      <NfcTabs active="plates" />
       {status === "unavailable" && (
         <p role="alert" data-testid="configuration-feedback" className="mt-6 rounded-lg border border-red-200 bg-white p-4 text-sm text-red-800">{configurationMessages.unavailable.text}</p>
       )}

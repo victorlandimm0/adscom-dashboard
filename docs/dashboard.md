@@ -54,6 +54,27 @@ O teste usa fetch nativo, cookies em memória e formulários reais das Server Ac
 
 O Docker Desktop estava inicialmente desligado; foi iniciado usando a instalação existente, sem executar migrations. A primeira tentativa de banco falhou por conexão recusada. A revisão automática inicialmente bloqueou a suíte HTTP por dúvida sobre o destino; após conferir suas travas locais, a execução foi permitida e passou. Nenhuma operação remota ocorreu nesta etapa. A validação manual remota da Etapa 05 foi informada pelo desenvolvedor e não foi repetida pelo agente.
 
+## Menu Digital — editor (V1 NFC, incremento 08D.1)
+
+- **Rotas:** `/app/nfc/menus` (lista e "Criar menu"), `/app/nfc/menus/{id}` (editor), `/app/nfc/menus/{id}/previa` (pré-visualização autenticada) e `/app/nfc/menus/{id}/publicar` (revisão e confirmação). Abas "Placas" e "Menus" dentro de NFC, sem novo item na navegação principal. CLIENTE vinculado e ADMIN com a empresa selecionada (Opção A). Cada action e página reaplica sessão e empresa atual; o banco revalida tudo.
+- **Editor:**
+  - componente de cliente com estado local;
+  - campos: nome, descrição em uma linha, tema Claro/Escuro e até 10 botões (contador inclui ocultos), cada um com tipo (Site/Link, Agendamento, Cardápio), título, endereço e visibilidade;
+  - ordem por Subir/Descer;
+  - "Salvar rascunho" envia o conteúdo inteiro com a revisão-base e **não muda a página pública**; rascunho incompleto é salvo normalmente;
+  - à direita, "Situação do rascunho salvo" mostra o que falta para publicar e quais botões não aparecerão (oculto, incompleto, inválido, destino bloqueado).
+- **Conflito (PT409):** o texto digitado permanece e o alerta oferece "Abrir a versão atual em nova aba" e "Descartar minhas alterações…" com confirmação; nada é sobrescrito. Sem JavaScript, o envio nativo também preserva o texto. Com JavaScript, o envio é despachado manualmente para evitar o reinício automático de formulário do React 19, que desalinharia rádios e caixas do estado local.
+- **Pré-visualização:**
+  - mesmo `renderMenuPage` da página pública, com os mesmos filtros do resolver (só botões visíveis, completos, válidos e desbloqueados) e **nenhuma marca no HTML**; os avisos ficam no editor;
+  - cabeçalhos `private, no-store`, `noindex` e CSP igual à pública, exceto `frame-ancestors 'self'` (e `X-Frame-Options: SAMEORIGIN`), para ser embutida no editor;
+  - outra empresa recebe 404 neutro; sem sessão, `/login`.
+- **Publicar:**
+  - a revisão compara a versão publicada com o rascunho e lista **todas** as placas, separando "impacto potencial" de "disponível ao público após publicar" (placa ACTIVE, sem bloqueio **e** menu com botão utilizável);
+  - a confirmação exige caixa marcada e envia exatamente as revisões exibidas (rascunho, publicação e alcance) com a chave de idempotência;
+  - qualquer mudança desde a revisão volta com "Algo mudou…" sem publicar; resultado incerto reconfirma com a mesma chave.
+- **Testes:** `scripts/test-nfc-menu-editor-http.mjs` (fluxos SSR e Server Actions, conflito entre sessões, CLIENTE B, CSRF por `Origin` de outro site recusado pelo Next com HTTP 500, pré-visualização, publicação e alcance) e `scripts/test-nfc-menu-editor-api.mjs` (leituras e equivalência).
+- **Limitações:** editar exige JavaScript (Subir/Descer, adicionar e remover); sem JavaScript só o salvamento do conteúdo enviado funciona. A pré-visualização mostra o **rascunho salvo**. Associação de placas pela tela fica para o 08D.2.
+
 ## Conferência visual manual e limites
 
 1. Com contas de desenvolvimento já configuradas, entrar como cliente de empresa única: conferir nome, ausência de seletor e Sair.

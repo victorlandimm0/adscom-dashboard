@@ -1,5 +1,19 @@
 # Etapa 03 — operação e validação da fundação de dados
 
+## V1 NFC — incremento 08D.1: leituras de segurança do editor do Menu Digital (12/11/2026)
+
+Nova migration `20261118000100_nfc_menu_editor_reads.sql`, aplicada **somente no ambiente local**; pendente no remoto junto com as dos incrementos 1–08C. Só leituras; nenhuma escrita nova.
+
+- **`public.nfc_menu_draft_status(menu_id)`**: wrapper INVOKER STABLE que chama o corpo DEFINER STABLE de `nfc_menu_owner`, com `search_path` fixo. Devolve, numa **única visão do banco**, as revisões (`draftRevision`, `publicationRevision`, `scopeRevision`), `currentPublicationId` e o **rascunho completo** (inclusive incompleto). Cada botão traz `destinationBlocked` (booleano). Sem permissão nova: o dono dos menus já lia o rascunho e a parte mínima dos bloqueios de destino.
+- **`public.nfc_menu_scope(menu_id)`**: wrapper INVOKER STABLE que chama o corpo DEFINER STABLE de `nfc_configuration_owner`. Devolve `scopeRevision` e, na mesma visão, **todas** as placas cuja configuração vigente aponta para o menu (PREPARED, ACTIVE, INACTIVE e bloqueadas): `plateId`, `publicCode`, `status`, `locationId`, `plateBlocked` e `activeAndUnblocked`.
+  - `activeAndUnblocked` descreve **só a placa**. A disponibilidade pública depende também de o menu ter botão utilizável, o que a aplicação avalia a partir do rascunho.
+  - **Única ampliação:** o dono de configuração lê `plate_id` dos bloqueios de PLACA da organização que o chamador gerencia (nova policy). Continua sem motivo, autoria, datas, chaves ou identificadores.
+- **Autorização:** usuário identificado e menu de organização que o chamador pode gerir **agora**; vínculo e papel são consultados no banco a cada chamada, então a revogação nega com o mesmo JWT. Menu inexistente ou de outra organização: 42501 igual. Só `authenticated` executa (sem `PUBLIC`, `anon`, `service_role` ou resolver).
+- **O CLIENTE continua sem acesso direto a `nfc_security_blocks`** (a única policy de `authenticated` é a de ADMIN). As respostas nunca contêm motivo, autoria ou identificador de bloqueio.
+- O `009` foi ajustado: `plate_id` saiu da lista de colunas proibidas ao dono de configuração, exatamente a ampliação aprovada.
+
+Validação local: pgTAP 1242/1242 (14 arquivos, 66 novos em `014_nfc_menu_editor_reads.test.sql`); equivalência por JWT real entre os impedimentos calculados pela aplicação e a regra de publicação do banco em 7 cenários.
+
 ## V1 NFC — incremento 08C: resolver e página pública do Menu Digital (12/11/2026)
 
 Nova migration `20261117000100_nfc_menu_public_resolver.sql`, aplicada por `npm run db:migrate` **somente no ambiente local**; pendente no remoto junto com as dos incrementos 1–08B.
