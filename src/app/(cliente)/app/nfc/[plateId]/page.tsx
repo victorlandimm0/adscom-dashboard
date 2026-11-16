@@ -10,11 +10,16 @@ import { isPlateMenuStatus, parseMenuReview, plateMenuMessages } from "@/lib/nfc
 import { confirmPlateMenu, publishPlateDestination, reviewPlateDestination, reviewPlateMenu } from "../actions";
 import { NfcSubmit } from "../submit-button";
 import { menuPublicNote } from "@/lib/nfc/plate-configuration-view";
+import { buttonClass } from "@/components/ui/button";
+import { fieldClass, labelClass } from "@/components/ui/field";
+import { PageHeader } from "@/components/ui/layout";
+import { plateStatusTone } from "@/components/ui/nfc";
+import { Badge, noticeClass } from "@/components/ui/status";
+import { cardClass } from "@/components/ui/surface";
 
 const publishedAt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
-const card = "mt-6 rounded-xl border border-slate-200 bg-white p-6 sm:p-8";
-const fieldClass = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-teal-700";
-const cancelClass = "min-h-11 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-teal-700";
+const card = `${cardClass} mt-6 p-6 sm:p-8`;
+const cancelClass = buttonClass({ variant: "secondary" });
 // 08D.2: a placa em MENU acompanha a publicacao vigente; cada nova publicacao do menu chega a placa sem nova associacao.
 const followsNote = "A placa passa a mostrar a versão publicada deste menu e acompanha as próximas publicações dele. Rascunhos não publicados nunca aparecem na placa.";
 
@@ -29,14 +34,14 @@ export default async function PlatePage({ params, searchParams }: {
   if (!isOrganizationId(plateId)) notFound();
   const search = await searchParams;
   if (loadFailed || !currentOrganization) {
-    return <p className="text-slate-600">Selecione uma empresa no cabeçalho para ver as placas NFC.</p>;
+    return <p className={noticeClass("info")}>Selecione uma empresa no cabeçalho para ver as placas NFC.</p>;
   }
   const supabase = await createClient();
   // O filtro define o contexto; RLS reaplica vinculo/papel atual a cada consulta.
   const plateResult = await supabase.from("nfc_plates")
     .select("id, location_id, public_code, status, configuration_revision, current_configuration_id")
     .eq("id", plateId).eq("organization_id", currentOrganization.id).maybeSingle();
-  if (plateResult.error) return <p role="alert" className="text-red-700">Não foi possível carregar a placa. Tente novamente.</p>;
+  if (plateResult.error) return <p role="alert" className={noticeClass("danger")}>Não foi possível carregar a placa. Tente novamente.</p>;
   if (!plateResult.data) notFound();
   const plate = plateResult.data;
   const allowed = canConfigurePlate({ isAdmin, status: plate.status });
@@ -80,63 +85,64 @@ export default async function PlatePage({ params, searchParams }: {
 
   return (
     <section aria-labelledby="page-title">
-      <Link href="/app/nfc" prefetch={false} className="text-sm font-medium text-teal-800 hover:underline focus-visible:outline-2 focus-visible:outline-teal-700">← Voltar para as placas</Link>
-      <p className="mt-6 text-xs font-semibold uppercase tracking-widest text-teal-800">NFC</p>
-      <h1 id="page-title" className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">Placa NFC</h1>
-      <p className="mt-2 break-all font-mono text-sm text-slate-700" data-testid="plate-code">{plate.public_code}</p>
-      <p className="mt-1 text-sm text-slate-600">
-        Estado: {plateStatusLabel(plate.status)} · {plate.location_id === null ? "Sem unidade" : `Unidade — ${locationResult.data?.name ?? "unidade indisponível"}`}
-      </p>
+      <PageHeader eyebrow="NFC" title="Placa NFC" back={{ href: "/app/nfc", label: "Voltar para as placas" }}
+        description={<>
+          <p className="font-code text-aux font-medium break-all text-ink" data-testid="plate-code">{plate.public_code}</p>
+          <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-aux">
+            <Badge tone={plateStatusTone(plate.status)}><span className="sr-only">Estado: </span>{plateStatusLabel(plate.status)}</Badge>
+            <span className="break-words">{plate.location_id === null ? "Sem unidade" : `Unidade — ${locationResult.data?.name ?? "unidade indisponível"}`}</span>
+          </p>
+        </>} />
 
       {feedback && (
         <p role={feedback.success ? "status" : "alert"} data-testid="configuration-feedback"
-          className={`mt-6 rounded-lg border bg-white p-4 text-sm ${feedback.success ? "border-teal-200 text-teal-900" : "border-red-200 text-red-800"}`}>
+          className={noticeClass(feedback.success ? "success" : "danger", "mt-6")}>
           {feedback.text}
         </p>
       )}
 
       <section aria-labelledby="current-title" className={card}>
-        <h2 id="current-title" className="text-lg font-semibold text-slate-900">{current?.mode === "MENU" ? "Configuração publicada" : "Destino publicado"}</h2>
+        <h2 id="current-title" className="font-display text-h3 font-semibold text-ink">{current?.mode === "MENU" ? "Configuração publicada" : "Destino publicado"}</h2>
         {currentResult.error ? (
-          <p role="alert" className="mt-3 text-sm text-red-700">Não foi possível carregar o destino publicado.</p>
+          <p role="alert" className={noticeClass("danger", "mt-4")}>Não foi possível carregar o destino publicado.</p>
         ) : current ? (
-          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
-            <dt className="font-medium text-slate-600">Modo</dt><dd data-testid="current-mode">{current.mode === "MENU" ? "Menu Digital" : "URL direta"}</dd>
-            <dt className="font-medium text-slate-600">{current.mode === "MENU" ? "Menu" : "Destino"}</dt>
-            <dd className={current.mode === "MENU" ? "break-words" : "break-all font-mono"} data-testid="current-destination">{current.mode === "MENU" ? currentMenuName ?? "sem nome" : current.destination_url}</dd>
-            <dt className="font-medium text-slate-600">Revisão</dt><dd data-testid="current-revision">{current.revision}</dd>
-            <dt className="font-medium text-slate-600">Publicado em</dt><dd>{publishedAt.format(new Date(current.created_at))}</dd>
+          <dl className="mt-5 grid gap-x-6 gap-y-2 border-t border-graphite-100 pt-5 text-aux sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-y-3">
+            <dt className="text-graphite-600">Modo</dt><dd data-testid="current-mode">{current.mode === "MENU" ? "Menu Digital" : "URL direta"}</dd>
+            <dt className="text-graphite-600">{current.mode === "MENU" ? "Menu" : "Destino"}</dt>
+            <dd className={current.mode === "MENU" ? "break-words" : "break-all font-code"} data-testid="current-destination">{current.mode === "MENU" ? currentMenuName ?? "sem nome" : current.destination_url}</dd>
+            <dt className="text-graphite-600">Revisão</dt><dd data-testid="current-revision">{current.revision}</dd>
+            <dt className="text-graphite-600">Publicado em</dt><dd>{publishedAt.format(new Date(current.created_at))}</dd>
           </dl>
         ) : (
-          <p className="mt-3 text-sm text-slate-600" data-testid="current-destination-empty">Nenhum destino publicado.</p>
+          <p className="mt-4 text-aux text-graphite-600" data-testid="current-destination-empty">Nenhum destino publicado.</p>
         )}
         {current?.mode === "MENU" && (
-          <p className="mt-4 max-w-2xl text-sm text-slate-600" data-testid="current-menu-note">{menuPublicNote}</p>
+          <p className="mt-4 max-w-2xl text-aux text-graphite-600" data-testid="current-menu-note">{menuPublicNote}</p>
         )}
         {allowed && plate.status !== "ACTIVE" && (
-          <p className="mt-4 max-w-2xl text-sm text-slate-600" data-testid="not-active-note">
+          <p className="mt-4 max-w-2xl text-aux text-graphite-600" data-testid="not-active-note">
             Publicar um destino não ativa a placa nem cria um endereço público. A placa continua no estado {plateStatusLabel(plate.status)} até a ativação pela equipe ADSCOM.
           </p>
         )}
       </section>
 
       {!allowed ? (
-        <p className={`${card} text-sm text-slate-600`} data-testid="configuration-unavailable">
+        <p className={`${card} text-aux text-graphite-600`} data-testid="configuration-unavailable">
           A configuração desta placa fica disponível após a ativação pela equipe ADSCOM.
         </p>
       ) : review && !staleReview ? (
         <section aria-labelledby="review-title" className={card}>
-          <h2 id="review-title" className="text-lg font-semibold text-slate-900">Revisar e publicar</h2>
+          <h2 id="review-title" className="font-display text-h3 font-semibold text-ink">Revisar e publicar</h2>
           {review.unknown && (
-            <p role="alert" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" data-testid="unknown-result">
+            <p role="alert" className={noticeClass("warning", "mt-4")} data-testid="unknown-result">
               Não foi possível confirmar se esta publicação foi concluída. Confira o destino publicado acima. Se ele ainda não mudou, confirme novamente: a mesma operação é reaproveitada e nunca cria duas publicações.
             </p>
           )}
-          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
-            <dt className="font-medium text-slate-600">Destino atual</dt><dd className="break-all font-mono">{currentLabel ?? "Nenhum"}</dd>
-            <dt className="font-medium text-slate-600">Novo destino</dt><dd className="break-all font-mono font-semibold text-slate-900" data-testid="review-destination">{review.destinationUrl}</dd>
+          <dl className="mt-5 grid gap-x-6 gap-y-2 border-t border-graphite-100 pt-5 text-aux sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-y-3">
+            <dt className="text-graphite-600">Destino atual</dt><dd className="break-all font-code">{currentLabel ?? "Nenhum"}</dd>
+            <dt className="text-graphite-600">Novo destino</dt><dd className="break-all font-code font-semibold text-ink" data-testid="review-destination">{review.destinationUrl}</dd>
           </dl>
-          <p className="mt-4 text-sm text-slate-600">Confira o novo destino. Nada é publicado até você confirmar.</p>
+          <p className="mt-4 text-aux text-graphite-600">Confira o novo destino. Nada é publicado até você confirmar.</p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <form action={publishPlateDestination}>
               <input type="hidden" name="plate_id" value={plate.id} />
@@ -151,19 +157,19 @@ export default async function PlatePage({ params, searchParams }: {
         </section>
       ) : menuReview && !staleMenuReview && reviewedMenu ? (
         <section aria-labelledby="menu-review-title" className={card} data-testid="menu-review">
-          <h2 id="menu-review-title" className="text-lg font-semibold text-slate-900">Revisar uso do Menu Digital</h2>
+          <h2 id="menu-review-title" className="font-display text-h3 font-semibold text-ink">Revisar uso do Menu Digital</h2>
           {menuReview.unknown && (
-            <p role="alert" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" data-testid="menu-unknown-result">
+            <p role="alert" className={noticeClass("warning", "mt-4")} data-testid="menu-unknown-result">
               Não foi possível confirmar se esta alteração foi concluída. Confira a configuração publicada acima. Se ela ainda não mudou, confirme novamente: a mesma operação é reaproveitada e nunca cria duas alterações.
               {unknownAfterChange && <span className="mt-2 block" data-testid="menu-unknown-changed">A configuração da placa mudou desde esta revisão. Confirmar novamente só reconhece a operação original, se ela tiver sido concluída; caso contrário, nada é alterado e será preciso revisar de novo.</span>}
             </p>
           )}
-          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
-            <dt className="font-medium text-slate-600">Hoje</dt><dd className="break-all" data-testid="menu-review-current">{currentLabel ?? "Nenhum destino"}</dd>
-            <dt className="font-medium text-slate-600">Após confirmar</dt>
-            <dd className="break-words font-semibold text-slate-900" data-testid="menu-review-target">Menu Digital — {reviewedMenu.publicationName}</dd>
+          <dl className="mt-5 grid gap-x-6 gap-y-2 border-t border-graphite-100 pt-5 text-aux sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-y-3">
+            <dt className="text-graphite-600">Hoje</dt><dd className="break-all" data-testid="menu-review-current">{currentLabel ?? "Nenhum destino"}</dd>
+            <dt className="text-graphite-600">Após confirmar</dt>
+            <dd className="break-words font-semibold text-ink" data-testid="menu-review-target">Menu Digital — {reviewedMenu.publicationName}</dd>
           </dl>
-          <ul className="mt-4 max-w-2xl list-disc space-y-2 pl-5 text-sm text-slate-600">
+          <ul className="mt-4 max-w-2xl list-disc space-y-2 pl-5 marker:text-graphite-300 text-aux text-graphite-600">
             <li data-testid="menu-review-follows">{followsNote}</li>
             {reviewedMenu.unpublishedChanges && <li data-testid="menu-review-draft">Este menu tem alterações no rascunho que ainda não foram publicadas; elas só chegam à placa quando forem publicadas.</li>}
             {current?.mode === "MENU" && <li data-testid="menu-review-switch">O menu atual deixa de ser usado por esta placa; o conteúdo dele não é alterado.</li>}
@@ -175,9 +181,9 @@ export default async function PlatePage({ params, searchParams }: {
             <input type="hidden" name="menu_id" value={menuReview.menuId} />
             <input type="hidden" name="base_revision" value={menuReview.baseRevision} />
             <input type="hidden" name="idempotency_key" value={menuReview.idempotencyKey} />
-            <label className="flex max-w-2xl items-start gap-3 text-sm text-slate-800">
+            <label className="flex max-w-2xl cursor-pointer items-start gap-3 text-aux font-medium text-ink">
               <input type="checkbox" name="confirmation" value="confirm" required data-testid="menu-confirmation"
-                className="mt-0.5 size-5 shrink-0 accent-teal-800 focus-visible:outline-2 focus-visible:outline-teal-700" />
+                className="mt-0.5 size-5 shrink-0 accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500" />
               <span>Confirmo usar este menu nesta placa.</span>
             </label>
             <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -189,36 +195,36 @@ export default async function PlatePage({ params, searchParams }: {
       ) : (
         <>
           {(staleReview || staleMenuReview || (menuReview && !reviewedMenu)) && (
-            <p role="alert" className="mt-6 rounded-lg border border-red-200 bg-white p-4 text-sm text-red-800" data-testid="stale-review">
+            <p role="alert" className={noticeClass("danger", "mt-6")} data-testid="stale-review">
               {menuReview && !staleMenuReview ? "Este menu não está disponível para esta placa. Escolha outro menu publicado." : "A configuração mudou desde esta revisão. Revise novamente."}
             </p>
           )}
           <section aria-labelledby="menu-title" className={card} data-testid="menu-mode">
-            <h2 id="menu-title" className="text-lg font-semibold text-slate-900">{current?.mode === "MENU" ? "Trocar o Menu Digital" : "Usar um Menu Digital"}</h2>
-            <p className="mt-2 max-w-2xl text-sm text-slate-600">{followsNote}</p>
-            {plate.status !== "ACTIVE" && <p className="mt-2 max-w-2xl text-sm text-slate-600" data-testid="menu-admin-note">Nada fica público até a ativação.</p>}
+            <h2 id="menu-title" className="font-display text-h3 font-semibold text-ink">{current?.mode === "MENU" ? "Trocar o Menu Digital" : "Usar um Menu Digital"}</h2>
+            <p className="mt-2 max-w-2xl text-aux text-graphite-600">{followsNote}</p>
+            {plate.status !== "ACTIVE" && <p className="mt-2 max-w-2xl text-aux text-graphite-600" data-testid="menu-admin-note">Nada fica público até a ativação.</p>}
             {menuOptions === undefined ? (
-              <p role="alert" className="mt-4 text-sm text-red-700">Não foi possível carregar os menus publicados. Tente novamente.</p>
+              <p role="alert" className={noticeClass("danger", "mt-4")}>Não foi possível carregar os menus publicados. Tente novamente.</p>
             ) : menuOptions.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-600" data-testid="menu-options-empty">
-                Nenhum menu publicado. Crie e publique um menu em <Link href="/app/nfc/menus" prefetch={false} className="font-medium text-teal-800 hover:underline focus-visible:outline-2 focus-visible:outline-teal-700">Menus</Link>.
+              <p className="mt-4 text-aux text-graphite-600" data-testid="menu-options-empty">
+                Nenhum menu publicado. Crie e publique um menu em <Link href="/app/nfc/menus" prefetch={false} className="font-semibold text-cobalt-500 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500">Menus</Link>.
               </p>
             ) : (
               <form action={reviewPlateMenu} className="mt-4 max-w-2xl">
                 <input type="hidden" name="plate_id" value={plate.id} />
                 <fieldset>
-                  <legend className="text-sm font-medium text-slate-700">Menus publicados</legend>
+                  <legend className={labelClass}>Menus publicados</legend>
                   <ul className="mt-2 space-y-2">
                     {menuOptions.map(option => {
                       const inUse = current?.mode === "MENU" && current.menu_id === option.id;
                       return (
                         <li key={option.id}>
-                          <label className={`flex items-start gap-3 rounded-lg border border-slate-200 p-3 text-sm ${inUse ? "bg-slate-50 text-slate-500" : "text-slate-800 hover:bg-slate-50"}`}>
+                          <label className={`flex items-start gap-3 rounded-field border p-4 text-aux transition-colors duration-150 ${inUse ? "border-graphite-200 bg-graphite-50 text-graphite-600" : "cursor-pointer border-graphite-200 bg-white hover:border-graphite-500 has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink"}`}>
                             <input type="radio" name="menu_id" value={option.id} required disabled={inUse} data-testid="menu-option"
-                              className="mt-0.5 size-5 shrink-0 accent-teal-800 focus-visible:outline-2 focus-visible:outline-teal-700" />
+                              className="mt-0.5 size-5 shrink-0 accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt-500" />
                             <span className="min-w-0">
                               <span className="block break-words font-medium">{option.publicationName}{inUse ? " (em uso nesta placa)" : ""}</span>
-                              {option.unpublishedChanges && <span className="mt-1 block text-slate-600" data-testid="menu-option-draft">Rascunho com alterações não publicadas; a placa usa somente a versão publicada.</span>}
+                              {option.unpublishedChanges && <span className="mt-1 block text-graphite-600" data-testid="menu-option-draft">Rascunho com alterações não publicadas; a placa usa somente a versão publicada.</span>}
                             </span>
                           </label>
                         </li>
@@ -231,17 +237,17 @@ export default async function PlatePage({ params, searchParams }: {
             )}
           </section>
           <section aria-labelledby="edit-title" className={card}>
-            <h2 id="edit-title" className="text-lg font-semibold text-slate-900">{current?.mode === "MENU" ? "Voltar para destino direto" : current ? "Alterar destino" : "Definir destino"}</h2>
+            <h2 id="edit-title" className="font-display text-h3 font-semibold text-ink">{current?.mode === "MENU" ? "Voltar para destino direto" : current ? "Alterar destino" : "Definir destino"}</h2>
             <form action={reviewPlateDestination} className="mt-4 max-w-2xl">
               <input type="hidden" name="plate_id" value={plate.id} />
-              <label htmlFor="destination_url" className="block text-sm font-medium text-slate-700">Novo destino HTTPS</label>
+              <label htmlFor="destination_url" className={labelClass}>Novo destino HTTPS</label>
               <input id="destination_url" name="destination_url" type="url" inputMode="url" required maxLength={2048} autoComplete="off" spellCheck={false}
                 defaultValue={typed ?? review?.destinationUrl ?? (current?.mode === "MENU" ? suggestion ?? "" : current?.destination_url ?? "")}
-                aria-describedby="destination-help" className={fieldClass} />
+                aria-describedby="destination-help" className={`${fieldClass} mt-2 font-code`} />
               {suggestion && (
-                <p className="mt-2 text-sm text-slate-600" data-testid="direct-suggestion">Sugestão: último destino direto desta placa. Confira ou altere; nada é publicado até você revisar e confirmar.</p>
+                <p className="mt-2 text-aux text-graphite-600" data-testid="direct-suggestion">Sugestão: último destino direto desta placa. Confira ou altere; nada é publicado até você revisar e confirmar.</p>
               )}
-              <p id="destination-help" className="mt-2 text-sm text-slate-600">
+              <p id="destination-help" className="mt-2 text-aux text-graphite-600">
                 Endereço completo com https://, domínio em letras minúsculas e a barra após o domínio, por exemplo https://www.exemplo.com.br/. Sem espaços, porta, credenciais ou #.
               </p>
               <div className="mt-4"><NfcSubmit pendingLabel="Validando…">Revisar antes de publicar</NfcSubmit></div>

@@ -1,25 +1,26 @@
 "use client";
 
 import { useActionState } from "react";
+import { buttonClass } from "@/components/ui/button";
+import { fieldClass, labelClass } from "@/components/ui/field";
 import { login } from "./actions";
 
 export function LoginForm() {
   const [message, action, pending] = useActionState(login, "");
   return (
-    <form action={action} className="mt-8 space-y-5">
+    <form action={action} className="mt-10 space-y-5">
       <div>
-        <label htmlFor="email" className="block text-sm font-medium">E-mail</label>
+        <label htmlFor="email" className={labelClass}>E-mail</label>
         <input id="email" name="email" type="email" autoComplete="username" required maxLength={254}
-          className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-2 focus:outline-teal-700" />
+          className={`${fieldClass} mt-2 py-3 text-body sm:text-aux`} />
       </div>
       <div>
-        <label htmlFor="password" className="block text-sm font-medium">Senha</label>
+        <label htmlFor="password" className={labelClass}>Senha</label>
         <input id="password" name="password" type="password" autoComplete="current-password" required maxLength={4096}
-          className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-2 focus:outline-teal-700" />
+          className={`${fieldClass} mt-2 py-3 text-body sm:text-aux`} />
       </div>
-      <p role="status" aria-live="polite" className="text-sm text-red-700">{message}</p>
-      <button type="submit" disabled={pending}
-        className="w-full rounded-lg bg-teal-800 px-4 py-3 font-medium text-white hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-60">
+      <p role="status" aria-live="polite" className="min-h-5 text-aux font-medium text-danger-700">{message}</p>
+      <button type="submit" disabled={pending} aria-busy={pending} className={buttonClass({ size: "lg", className: "w-full" })}>
         {pending ? "Entrando…" : "Entrar"}
       </button>
     </form>

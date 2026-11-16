@@ -1,16 +1,20 @@
 import { getOrganizationContext } from "@/lib/organizations/context";
+import { ButtonLink } from "@/components/ui/button";
+import { Icon, type IconName } from "@/components/ui/icons";
+import { EmptyState, PageHeader } from "@/components/ui/layout";
+import { Badge } from "@/components/ui/status";
 
-export async function ModulePlaceholder({ title, description }: { title: string; description: string }) {
+export async function ModulePlaceholder({ title, description, icon = "overview" }: { title: string; description: string; icon?: IconName }) {
   // A página também valida sessão/contexto; o layout não é a barreira de autorização.
   await getOrganizationContext();
   return (
     <section aria-labelledby="page-title">
-      <p className="text-xs font-semibold uppercase tracking-widest text-teal-800">ADSCOM Dashboard</p>
-      <h1 id="page-title" className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">{title}</h1>
-      <div className="mt-8 rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
-        <p className="font-medium text-slate-800">Em breve</p>
-        <p className="mt-2 max-w-2xl leading-relaxed text-slate-600">{description}</p>
-      </div>
+      <PageHeader title={title} actions={<Badge tone="neutral">Em breve</Badge>} />
+      <EmptyState icon={icon} title="Em breve"
+        action={<ButtonLink href="/app/nfc" variant="secondary"><Icon name="nfc" className="size-4" />Ir para NFC</ButtonLink>}>
+        <p>{description}</p>
+        <p className="mt-1 text-aux text-graphite-600">Ainda não há dados para exibir aqui. Nenhuma informação é estimada ou simulada.</p>
+      </EmptyState>
     </section>
   );
 }

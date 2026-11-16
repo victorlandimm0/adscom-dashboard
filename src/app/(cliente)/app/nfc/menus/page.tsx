@@ -7,6 +7,10 @@ import { loadCurrentConfigurations } from "@/lib/nfc/plate-configuration-view";
 import { createMenuAction } from "./actions";
 import { NfcTabs } from "../tabs";
 import { NfcSubmit } from "../submit-button";
+import { buttonClass } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icons";
+import { EmptyState, PageHeader } from "@/components/ui/layout";
+import { noticeClass } from "@/components/ui/status";
 
 const messages: Record<string, { text: string; success: boolean }> = {
   unavailable: { text: "Menu indisponível nesta empresa. Selecione a empresa correta ou atualize a página.", success: false },
@@ -24,15 +28,15 @@ export default async function MenusPage({ searchParams }: { searchParams: Promis
   const key = status === "create-unknown" && typeof search.key === "string" && keyPattern.test(search.key) ? search.key : newMenuIdempotencyKey("create");
   return (
     <section aria-labelledby="page-title">
-      <p className="text-xs font-semibold uppercase tracking-widest text-teal-800">ADSCOM Dashboard</p>
-      <h1 id="page-title" className="mt-3 text-3xl font-semibold tracking-tight text-slate-900">NFC</h1>
-      <NfcTabs active="menus" />
+      <PageHeader title="NFC" description="Placas NFC e Menus Digitais da empresa.">
+        <NfcTabs active="menus" />
+      </PageHeader>
       {status && (
         <p role={messages[status].success ? "status" : "alert"} data-testid="menus-feedback"
-          className="mt-6 rounded-lg border border-red-200 bg-white p-4 text-sm text-red-800">{messages[status].text}</p>
+          className={noticeClass("danger", "mb-8")}>{messages[status].text}</p>
       )}
       {loadFailed || !currentOrganization
-        ? <p className="mt-6 text-slate-600">Selecione uma empresa no cabeçalho para ver os menus.</p>
+        ? <p className={noticeClass("info")}>Selecione uma empresa no cabeçalho para ver os menus.</p>
         : <MenuList organizationId={currentOrganization.id} createKey={key} />}
     </section>
   );
@@ -43,7 +47,7 @@ async function MenuList({ organizationId, createKey }: { organizationId: string;
   const menus = await completeList((from, to) => supabase.from("nfc_menus")
     .select("id, display_name, draft_revision, current_publication_id", { count: "exact" })
     .eq("organization_id", organizationId).order("created_at").order("id").range(from, to));
-  if (menus.error) return <p role="alert" className="mt-8 text-red-700">Não foi possível carregar os menus. Tente novamente.</p>;
+  if (menus.error) return <p role="alert" className={noticeClass("danger")}>Não foi possível carregar os menus. Tente novamente.</p>;
   // Versao do rascunho publicada por ultimo (para "alteracoes nao publicadas") e placas que usam cada menu agora.
   const publicationIds = menus.data.flatMap(menu => menu.current_publication_id ? [menu.current_publication_id] : []);
   const publications = publicationIds.length
@@ -58,34 +62,38 @@ async function MenuList({ organizationId, createKey }: { organizationId: string;
   const publishedDraft = new Map((publications.data ?? []).map(p => [p.id, p.draft_revision]));
   return (
     <>
-      <p className="mt-4 max-w-2xl text-sm text-slate-600">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+      <p className="max-w-2xl text-aux text-graphite-600">
         Menus Digitais da empresa. Edite o rascunho com calma: os visitantes só veem a versão publicada, e cada publicação é confirmada por você.
       </p>
-      <form action={createMenuAction} className="mt-6">
+      <form action={createMenuAction} className="shrink-0">
         <input type="hidden" name="idempotency_key" value={createKey} />
         <NfcSubmit pendingLabel="Criando…">Criar menu</NfcSubmit>
       </form>
+      </div>
       {menus.data.length === 0 ? (
-        <div className="mt-8 rounded-xl border border-slate-200 bg-white p-6 sm:p-8" data-testid="menus-empty">
-          <p className="font-medium text-slate-800">Nenhum menu criado</p>
-          <p className="mt-2 max-w-2xl leading-relaxed text-slate-600">Crie um menu para reunir os links do estabelecimento em uma única página aberta pela placa NFC ou pelo QR Code.</p>
-        </div>
+        <div className="mt-8"><EmptyState icon="menu" title="Nenhum menu criado" testId="menus-empty">
+          Crie um menu para reunir os links do estabelecimento em uma única página aberta pela placa NFC ou pelo QR Code.
+        </EmptyState></div>
       ) : (
-        <ul className="mt-6 space-y-4">
+        <ul className="mt-8 overflow-hidden rounded-card border border-graphite-200 bg-white">
           {menus.data.map(menu => {
             const published = menu.current_publication_id ? publishedDraft.get(menu.current_publication_id) : undefined;
             const state = !menu.current_publication_id ? "Nunca publicado"
               : published === menu.draft_revision ? "Publicado" : "Publicado · rascunho com alterações não publicadas";
             const count = usage.get(menu.id) ?? 0;
             return (
-              <li key={menu.id} className="rounded-xl border border-slate-200 bg-white p-6" data-testid="menu-item">
-                <p className="break-words font-medium text-slate-900">{menu.display_name ?? "Menu sem nome"}</p>
-                <p className="mt-1 text-sm text-slate-600" data-testid="menu-state">{state}</p>
-                <p className="mt-1 text-sm text-slate-600">{configurations === undefined ? "Placas: informação indisponível no momento"
+              <li key={menu.id} className="grid gap-x-6 gap-y-3 border-b border-graphite-100 px-5 py-5 last:border-b-0 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center" data-testid="menu-item">
+                <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <p className="font-display text-[1.0625rem] font-semibold break-words text-ink">{menu.display_name ?? "Menu sem nome"}</p>
+                </div>
+                <p className="mt-1.5 text-aux text-graphite-600" data-testid="menu-state">{state}</p>
+                <p className="mt-0.5 text-aux text-graphite-600">{configurations === undefined ? "Placas: informação indisponível no momento"
                   : count === 0 ? "Nenhuma placa usa este menu" : count === 1 ? "1 placa usa este menu" : `${count} placas usam este menu`}</p>
-                <Link href={`/app/nfc/menus/${menu.id}`} prefetch={false}
-                  className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-medium text-teal-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-teal-700">
-                  Editar menu<span className="sr-only"> {menu.display_name ?? "sem nome"}</span>
+                </div>
+                <Link href={`/app/nfc/menus/${menu.id}`} prefetch={false} className={buttonClass({ variant: "secondary", className: "justify-self-start lg:justify-self-end" })}>
+                  Editar menu<span className="sr-only"> {menu.display_name ?? "sem nome"}</span><Icon name="arrowRight" className="size-4" />
                 </Link>
               </li>
             );
