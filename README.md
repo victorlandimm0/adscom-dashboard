@@ -16,13 +16,15 @@ npm ci
 
 Copie `.env.example` para `.env.local` somente se o arquivo local ainda não existir. Preencha localmente `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` do mesmo ambiente. O exemplo versionado tem valores vazios; arquivos reais de ambiente são ignorados. Nunca use secret key, service_role ou senha de banco nessas variáveis. Opcional, somente servidor: `NFC_PENDING_COOKIE_SECRET` (32 bytes aleatórios em Base64URL, 43 caracteres; gerar com `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`) habilita a recuperação cifrada de bloqueios com resultado incerto; sem ela, a recuperação fica desativada com segurança. Nunca versionar o valor nem usar prefixo `NEXT_PUBLIC_`. Também somente servidor: `NFC_RESOLVER_DATABASE_URL`, conexão PostgreSQL do papel `nfc_resolver_executor` usada pelo resolver público `/p/{codigo}` (nunca `postgres` nem `service_role`; o resolver recusa credencial privilegiada). Sem ela, o resolver responde 503. A senha desse papel não existe nas migrations e só é definida por operação local de teste ou autorizada.
 
+Página comercial `/` (opcionais, somente servidor, sem prefixo `NEXT_PUBLIC_` e sem valores reais versionados): `ADSCOM_WHATSAPP_NUMBER`, só dígitos no formato 55 + DDD + 9 + 8 dígitos, ativa o botão "Falar no WhatsApp"; sem ele, a página mostra "Canal de contato a definir" e não cria link. `ADSCOM_SITE_URL`, origem HTTPS pública da página (sem caminho; HTTP só para `localhost`), habilita imagem de compartilhamento, `og:url` e URL canônica; sem ela, esses metadados não são publicados. O domínio definitivo e o número comercial ainda não foram definidos. Detalhes em [identidade visual e página comercial](docs/identidade-visual.md).
+
 Para Supabase local, execute `npm run db:start` e obtenha a URL e a Publishable Key locais no Studio/CLI. A inicialização pode baixar imagens e aplicar migrations no primeiro provisionamento; `npm run db:migrate` aplica apenas migrations locais pendentes. Detalhes em [Supabase](docs/supabase.md). Não é necessário login/link da CLI para o ambiente local.
 
 ```sh
 npm run dev
 ```
 
-Abra [localhost:3000](http://localhost:3000). `/` funciona sem Supabase; `/login`, `/app` e `/admin` exigem configuração e serviço acessível. Use uma conta Auth existente com e-mail/senha: não há cadastro de usuários na aplicação. Pare com Ctrl+C; `npm run db:stop` encerra a stack local.
+Abra [localhost:3000](http://localhost:3000). `/` é a página comercial pública do ADSCOM NFC e funciona sem Supabase; `/login`, `/app` e `/admin` exigem configuração e serviço acessível. Use uma conta Auth existente com e-mail/senha: não há cadastro de usuários na aplicação. Pare com Ctrl+C; `npm run db:stop` encerra a stack local.
 
 ## Papéis e navegação
 
@@ -38,7 +40,7 @@ Sem vínculo nem papel global, a conta não acessa empresas. A aplicação usa a
 | `npm run lint` | ESLint, sem warnings permitidos |
 | `npm run typecheck` | Tipos de rotas e TypeScript estrito |
 | `npm test` | Configuração, credenciais, seleção de empresa e entradas administrativas |
-| `npm run test:db` | 237 asserções pgTAP no Supabase local (fundação, unidades e canais digitais) |
+| `npm run test:db` | Asserções pgTAP no Supabase local (fundação, unidades, canais digitais e NFC). Última execução registrada: 1.242 asserções em 14 arquivos, aprovadas em 16/11/2026; o total muda conforme novos testes |
 | `npm run test:rls:api` | Isolamento pela API com JWTs de usuários locais, incluindo canais digitais |
 | `npm run test:dashboard` | HTTP/RLS, login, shell, seleção, logout **e administração** |
 | `npm run build` | Build de produção |
@@ -57,6 +59,10 @@ src/app/(auth)/login/       # login e Server Action
 src/app/(cliente)/app/     # shell e seis páginas placeholder
 src/app/(admin)/admin/     # empresas, vínculos e unidades
 src/lib/                   # auth, Supabase, contexto de empresa, autorização admin
+src/components/ui/         # componentes visuais compartilhados (identidade ADSCOM)
+src/components/marketing/  # seções da página comercial /
+src/assets/brand/          # logo oficial ADSCOM
+public/og/                 # imagem de compartilhamento da página comercial
 src/proxy.ts               # renovação de sessão nas áreas autenticadas
 supabase/migrations/       # fundação SQL versionada
 supabase/tests/            # pgTAP
@@ -72,5 +78,6 @@ docs/                     # decisões, operação, validações e limites
 - [Arquitetura](docs/arquitetura.md) e [plano do MVP](docs/plano-mvp.md).
 - [Autenticação](docs/autenticacao.md), [dashboard](docs/dashboard.md) e [administração](docs/administracao.md).
 - [Supabase, migrations e RLS](docs/supabase.md).
+- [Identidade visual, página comercial e componentes compartilhados](docs/identidade-visual.md).
 - [Consolidação, testes, Git e dívidas técnicas](docs/consolidacao.md).
 - [Histórico de validações](docs/historico-validacoes.md) e [instruções para agentes](AGENTS.md).

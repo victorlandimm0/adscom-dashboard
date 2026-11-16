@@ -16,7 +16,7 @@ Implementado em 30/09/2026. O usuário confirmou na revisão da Etapa 07 seleç�
 | `/app/relatorios` | Relatórios |
 | `/app/configuracoes` | Configurações |
 
-Desde o incremento 1 da V1 NFC (10/11/2026), `/app/nfc` lista em modo somente leitura as placas da empresa atual; veja [administração](administracao.md). As demais rotas mostram somente título e mensagem de implementação futura. Não há métricas, integrações ou dados fictícios. No desktop, navegação lateral; em telas menores, navegação acima do conteúdo, sem menu complexo. Há indicação da página ativa, rótulos nos campos, foco visível e atalho para o conteúdo.
+Desde o incremento 1 da V1 NFC (10/11/2026), `/app/nfc` lista em modo somente leitura as placas da empresa atual; veja [administração](administracao.md). Presença, Avaliações, Relatórios e Configurações mostram somente título e estado vazio "Em breve"; a Visão geral lista os módulos disponíveis e os futuros. Não há métricas, integrações ou dados fictícios. Desde a frente visual (15–16/11/2026), a navegação fica numa navbar clara no topo (links inline a partir de 1280 px, roláveis abaixo disso), com empresa atual, troca de empresa e menu da conta; veja [identidade visual](identidade-visual.md). Há indicação da página ativa, rótulos nos campos, foco visível e atalho para o conteúdo.
 
 ## Empresa atual e autorização
 
@@ -35,7 +35,7 @@ A preferência é um cookie de sessão `adscom_organization`, no formato `userId
 
 ## Organização do código
 
-O layout autenticado protege a área. O shell fica em `template.tsx`, para atualizar cabeçalho/contexto também nas navegações entre páginas. Cada página chama a verificação pelo componente servidor `ModulePlaceholder`; a action também verifica por conta própria. Portanto, o layout não é a única barreira. Apenas a navegação usa Client Component, para indicar o caminho ativo.
+O layout autenticado protege a área. O shell fica em `template.tsx`, para atualizar cabeçalho/contexto também nas navegações entre páginas. Cada página verifica o contexto no servidor: os módulos futuros pelo componente `ModulePlaceholder` e a Visão geral chamando `getOrganizationContext()` diretamente; a action também verifica por conta própria. Portanto, o layout não é a única barreira. Apenas a navegação usa Client Component, para indicar o caminho ativo.
 
 `React.cache` deduplica consultas dentro da renderização de uma requisição; não existe cache compartilhado entre usuários ou empresas. O proxy existente preserva headers privados/no-store. Links não fazem prefetch. Futuros módulos devem consultar dados no servidor usando o contexto verificado e RLS própria; não podem confiar em nomes ou IDs do cabeçalho.
 
