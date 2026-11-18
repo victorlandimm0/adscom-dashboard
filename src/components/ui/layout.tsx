@@ -30,16 +30,20 @@ export function PageHeader({ eyebrow, title, description, actions, back, childre
 }
 
 // Abas por link (navegação entre seções). Ativa: fundo preto; demais: texto discreto.
-export function Tabs({ label, items }: { label: string; items: { href: string; label: string; active: boolean }[] }) {
+// V12: alvo de 44 px e contador opcional (número real; ausente quando não lido).
+export function Tabs({ label, items }: { label: string; items: { href: string; label: string; active: boolean; count?: number | null }[] }) {
   return (
     <nav aria-label={label}>
       <ul className="inline-flex gap-1 rounded-full border border-graphite-200 bg-white p-1">
         {items.map(item => (
           <li key={item.href}>
             <Link href={item.href} prefetch={false} aria-current={item.active ? "page" : undefined}
-              className={cx(focusRing, "inline-flex min-h-10 items-center rounded-full px-4 font-body text-aux font-semibold transition-colors duration-150",
+              className={cx(focusRing, "inline-flex min-h-11 items-center gap-2 rounded-full px-4 font-body text-aux font-semibold transition-colors duration-150",
                 item.active ? "bg-ink text-paper" : "text-graphite-600 hover:text-ink")}>
               {item.label}
+              {typeof item.count === "number" && (
+                <span className={cx("text-xs font-semibold tabular-nums", item.active ? "text-graphite-300" : "text-graphite-600")}>{item.count}</span>
+              )}
             </Link>
           </li>
         ))}
