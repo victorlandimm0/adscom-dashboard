@@ -53,6 +53,18 @@ export function Button({ variant, size, pending = false, pendingLabel, className
   );
 }
 
+// Ação principal com preenchimento azul que desliza no hover (mesma microinteração do CTA homologado
+// da página comercial). "light": pílula clara sobre fundo preto; "dark": pílula preta sobre fundo claro.
+// Só transform e cor; a regra global de prefers-reduced-motion zera as transições.
+export function fillActionClass({ tone = "dark", className }: { tone?: "light" | "dark"; className?: string } = {}) {
+  return cx(focusRing, "group relative isolate inline-flex min-h-11 items-center justify-center gap-2 overflow-hidden rounded-full px-5 font-body text-aux font-semibold whitespace-nowrap transition-[color,transform] duration-200 ease-out-soft hover:text-white active:scale-[0.98]",
+    tone === "light" ? "bg-paper text-ink" : "bg-ink text-paper", className);
+}
+
+export function FillLayer() {
+  return <span aria-hidden="true" className="absolute inset-0 -z-10 origin-left scale-x-0 rounded-full bg-cobalt-500 transition-transform duration-300 ease-out-soft group-hover:scale-x-100" />;
+}
+
 type ButtonLinkProps = ComponentProps<typeof Link> & { variant?: ButtonVariant; size?: ButtonSize };
 
 export function ButtonLink({ variant, size, className, prefetch = false, ...props }: ButtonLinkProps) {
