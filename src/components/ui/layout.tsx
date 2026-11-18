@@ -4,22 +4,23 @@ import { cx, focusRing } from "./cx";
 import { Icon, type IconName } from "./icons";
 
 // Cabeçalho de página. O <h1 id="page-title"> recebe só texto (os testes HTTP comparam ">Título</h1>").
-export function PageHeader({ eyebrow, title, description, actions, back, children }: {
-  eyebrow?: ReactNode; title: string; description?: ReactNode; actions?: ReactNode;
+// titleClassName substitui o estilo padrão do título (ex.: códigos em fonte mono, que precisam ser lidos com exatidão).
+export function PageHeader({ eyebrow, title, titleClassName, description, actions, back, children }: {
+  eyebrow?: ReactNode; title: string; titleClassName?: string; description?: ReactNode; actions?: ReactNode;
   back?: { href: string; label: string }; children?: ReactNode;
 }) {
   return (
     <header className="mb-10">
       {back && (
         <Link href={back.href} prefetch={false}
-          className={cx(focusRing, "group mb-6 inline-flex items-center gap-1.5 rounded-md font-body text-aux font-semibold text-graphite-600 hover:text-ink")}>
+          className={cx(focusRing, "group mb-4 inline-flex min-h-11 items-center gap-1.5 rounded-md font-body text-aux font-semibold text-graphite-600 hover:text-ink")}>
           <Icon name="arrowLeft" className="size-4 transition-transform duration-150 group-hover:-translate-x-0.5" />{back.label}
         </Link>
       )}
       <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           {eyebrow && <p className="mb-3 font-code text-code font-medium tracking-[0.14em] text-cobalt-500 uppercase">{eyebrow}</p>}
-          <h1 id="page-title" className="font-display text-[2rem] leading-[1.08] font-bold tracking-[-0.035em] break-words text-ink sm:text-h1">{title}</h1>
+          <h1 id="page-title" className={titleClassName ?? "font-display text-[2rem] leading-[1.08] font-bold tracking-[-0.035em] break-words text-ink sm:text-h1"}>{title}</h1>
           {description && <div className="mt-3 max-w-2xl font-body text-body text-graphite-600">{description}</div>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-3">{actions}</div>}
