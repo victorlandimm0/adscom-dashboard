@@ -49,14 +49,58 @@ Frente visual homologada pelo usuário em 15–16/11/2026 (incrementos I0–I6 e
 
 ## 4. Dashboard, administração e login
 
-- Navbar clara (branca, borda fina) com logo, navegação e item ativo sublinhado em azul; empresa atual sempre visível, com troca em `<details>` só quando há mais de uma empresa; menu da conta com "Administração" (somente `isAdmin`, vindo do banco), "Página do ADSCOM NFC" e "Sair".
-- A Visão geral (`/app`) lista os módulos disponíveis (Placas NFC, Menu Digital) e os futuros; os demais módulos usam `ModulePlaceholder` com `EmptyState` "Em breve".
+- Navbar clara (branca, borda fina), numa linha de 65 px em todas as larguras, com logo, navegação e item ativo sublinhado em azul. Links na barra a partir de 1280 px, só com texto (sem ícones); abaixo disso, menu em `<dialog>` com a logo oficial. Empresa atual sempre visível (nome limitado a 144 px, com `title`), com troca de empresa em `<dialog>` (folha inferior no celular, painel ancorado no desktop) só quando há mais de uma empresa. Menu da conta com "Administração" (somente `isAdmin`, vindo do banco), "Página do ADSCOM NFC" e "Sair".
+- A Visão geral (`/app`) é um painel de estado (V11, abaixo); os demais módulos usam `ModulePlaceholder` com `EmptyState` "Em breve".
 - Telas de NFC, menus (editor com barra de salvar fixa e prévia em moldura), publicação, login dividido e administração migradas para os tokens e componentes.
 - Autorização, Server Actions (`logout`, `selectOrganization`), leituras e tratamento de erros são os mesmos de antes; a mudança é só visual.
 
 Marcação usada pelos testes HTTP (`npm run test:dashboard`) e que não deve mudar sem atualizar os testes: `<h1>` só com texto; elementos com `data-testid` com texto direto (inclusive `<p data-testid="current-organization">` no topo do `<main>`); `<h3 class="font-medium">` e `<h3 class="break-words font-medium">` na administração; `Hoje</dt><dd class="break-all" data-testid="menu-review-current">`; `name="plate_id" value="…"/><button` adjacentes; textos exatos como `>Sair</button>` e `Estado: Preparada`.
 
 Regra do produto refletida no visual: "Avaliar no Google", quando visível, é sempre o primeiro botão do menu e o único em destaque (preto com estrela lima); oculto, continua contando nas 10 vagas. No app, o editor e a prévia dependem de o backend expor o tipo (incremento 08F).
+
+### Visão geral — V11 (homologada em 18/11/2026)
+
+Direção A, "Painel de estado", em `/app`. Mudou a apresentação do shell e da Visão geral. Permissões, Server Actions (`logout`, `selectOrganization`) e RLS não mudaram, e não há escrita nova: a Visão geral só lê.
+
+- **Estado e próxima ação:** `src/lib/dashboard/overview.ts` é uma função pura, com 10 testes em `tests/dashboard-overview.test.mjs`. A faixa editorial no topo mostra **uma** ação contextual, e essa ação nunca publica nada.
+- **Cartões Menu Digital, Placas e Destinos:** contagens reais, com as mesmas leituras (RLS) das telas de NFC. Um menu com publicação anterior e rascunho diferente aparece como "Alterações pendentes". "Nunca publicados" fica separado, porque não equivale a "Rascunhos". Abaixo dos cartões, os próximos produtos e, só para ADMIN, a barra da administração. Carregamento com `Suspense` e esqueleto.
+- **Ação principal com hover azul:** `fillActionClass` e `FillLayer` em `button.tsx`, a mesma microinteração do CTA homologado da página comercial. Só animam transform e cor, e a regra global de `prefers-reduced-motion` zera as transições.
+- **Sem empresa selecionada:** o aviso "Selecione uma empresa…" saiu do `template.tsx`. A Visão geral orienta a escolha, e `/app/nfc` mostra o próprio aviso.
+- **Medições na homologação:** sem rolagem lateral em 375, 768, 1024, 1280, 1440 e 1536 px (antes havia 51 px a mais em 1536); cabeçalho de 65 px; nenhuma falha de contraste AA; nenhum alvo menor que 44 px.
+- **Testes:** com a V11, `test:dashboard` passou com 169 PASS. Depois disso ela continua coberta, junto com a V12, pela validação de 177 PASS.
+
+### Lista de placas NFC — V12, incremento 1 (homologado em 17/11/2026)
+
+Direção A, "Lista operacional", para `/app/nfc`. Mudou a apresentação e a forma de ler a lista; não mudou banco, RLS, Server Actions, permissões nem a página da placa.
+
+- **Leitura no servidor:** parâmetros GET `estado` (`todas`, `ativas`, `preparadas`, `inativas`), `destino=sem`, `q` (até 64 caracteres) e `pagina`, validados em `src/lib/nfc/plate-list-params.ts` (7 testes). Valores inválidos voltam ao padrão. `status` continua reservado ao feedback (`?status=unavailable`).
+- **Consulta:** `src/lib/nfc/plate-list-query.ts`, com o cliente da sessão (RLS). Busca 25 placas por página, em ordem `created_at, id`. Uma página além da última mostra a última (o PostgREST recusa intervalo além do fim). As contagens usam `head`, e "Todas" é a soma dos três estados. A busca cobre só o código público (com escape de `_` e `%`, caracteres restritos ao alfabeto do código) e o nome da unidade da própria empresa.
+- **"Sem destino"** significa `current_configuration_id` nulo: nenhuma publicação. Placa ativa sem destino recebe destaque com ícone e texto, não só cor. Bloqueios de segurança não são lidos nem exibidos ao cliente.
+- **Layout:** tabela semântica (`caption`, `th scope`) a partir de 1024 px, com larguras fixas de coluna; abaixo disso, linhas empilhadas (código e estado na primeira linha, unidade e destino em largura total). Filtros e busca ficam lado a lado a partir de 1280 px; abaixo disso, os filtros rolam na horizontal. Abas Placas e Menus com contadores e 44 px.
+- **Estados:** vazio ("Nenhuma placa por enquanto", com link para preparar o Menu Digital), filtros sem resultado (com "Limpar filtros"), erro de leitura e esqueleto de carregamento (`motion-safe`).
+- **Medições na homologação:** sem rolagem lateral em 375, 768, 1024, 1280, 1440 e 1536 px; nenhum alvo menor que 44 px; contraste mínimo de 5,94:1; foco visível de 2 px; ordem de tabulação abas → filtros → busca → linhas → paginação. Com 5.000 placas numa empresa (`EXPLAIN ANALYZE` como `authenticated`, transação desfeita), cada consulta levou de 0,5 a 3,1 ms; nenhum índice novo foi criado.
+- **Testes:** `scripts/test-nfc-plate-list-http.mjs`, dentro de `test:dashboard`, com 30 placas na empresa A e 2 na B, limpeza em `finally` e conferência de que dados fora das empresas de teste ficam intactos. Validação final: `test:dashboard` 173 PASS e 101 testes unitários.
+- **Marcação usada pelos testes:** cada código público da empresa no HTML da página correspondente, `href="/app/nfc/<id>"`, `data-testid="plate-code"` e `plate-destination`, `Menu Digital — <nome>`, a URL direta completa (truncada só visualmente, com `title`), o texto "Mostrando X–Y de Z placas" e contadores no formato `Rótulo<span…>N<`. A lista do cliente não pode conter "bloque" nem "Ativar placa".
+
+### Página da placa NFC — V12, incremento 2 (homologado em 17/11/2026)
+
+Área B da direção A, em `/app/nfc/[plateId]`. Mudou só a apresentação: dados, Server Actions (`reviewPlateDestination`, `publishPlateDestination`, `reviewPlateMenu`, `confirmPlateMenu`), revisões, chaves de idempotência, concorrência, RLS e mensagens de feedback continuam iguais.
+
+- **Cabeçalho:** "Placa <código>" em fonte mono, para não confundir `l`, `I` e `1` ou `O` e `0` (opção `titleClassName` do `PageHeader`); estado e unidade logo abaixo. Não há mais rótulo em caixa alta acima do título.
+- **Cartão único "Destino da placa":** primeiro o que está publicado agora ("Link direto" ou "Menu Digital", com a data e a versão); depois, a escolha do próximo destino. Em placa não ativa, o CLIENTE vê só o aviso de ativação dentro do cartão.
+- **Alternância "Menu Digital | Link direto":** dois rádios nativos (`name="destination-mode"`), num grupo com a legenda "Como a placa abre". Os dois painéis (`destination-panel-menu` e `destination-panel-direct`) ficam sempre no HTML, e o não escolhido é ocultado só com CSS (`:has()`). Sem `:has()`, os dois aparecem.
+  - Tab entra no rádio marcado, as setas trocam o painel, e o painel oculto sai da navegação por teclado e dos leitores de tela.
+- **Painel inicial:** decidido no servidor por `src/lib/nfc/plate-destination-mode.ts` (4 testes). Prioridade:
+  1. o fluxo que acabou de falhar (erro ou revisão vencida);
+  2. o destino publicado na placa;
+  3. sem destino, Menu Digital só se existir menu publicado; um menu só em rascunho não conta.
+- **Após erro de link:** o painel "Link direto" continua aberto, o valor recusado volta ao campo, e o campo recebe `aria-invalid="true"` e `aria-describedby` apontando para a mensagem.
+- **Revisões:** comparação "Hoje → Após confirmar", com a lista de efeitos e a caixa de confirmação de 44 px; os textos e a ordem do fluxo não mudaram.
+- **ADMIN:** o bloco "Equipe ADSCOM" (`admin-plate-note`) leva a `/admin/empresas/{empresa}`, onde ficam ativação, reativação e bloqueios. Só aparece com `isAdmin` vindo do banco, sem nenhuma ação nova.
+- **Compartilhado:** o link "Voltar" do `PageHeader` passou a ter 44 px de altura (vale também para o editor e a publicação de menus).
+- **Medições na homologação:** sem rolagem lateral em 375, 768, 1024, 1280, 1440 e 1536 px; nenhum alvo menor que 44 px; contraste mínimo de 5,83:1; foco visível de 2 px.
+- **Testes:** `scripts/test-nfc-plate-page-http.mjs`, dentro de `test:dashboard`, cobre o painel inicial, o estado depois de erros, as permissões e o bloco do ADMIN. Fixtures com prefixo "V12P" são limpas em `finally`, com a conferência de que os dados fora das empresas de teste ficam intactos. Validação final: `test:dashboard` 177 PASS e 105 testes unitários.
+- **Marcação usada pelos testes, além dos `data-testid` já existentes da página:** os rádios `name="destination-mode"` com `value="menu"` ou `value="direct"` e o atributo `checked` no rádio inicial, os dois painéis no HTML, a legenda "Como a placa abre", o texto `>Link direto<` no destino publicado, e `aria-invalid="true"` no campo depois de um link inválido.
 
 ## 5. Página comercial `/`
 
@@ -96,5 +140,16 @@ Nunca usar prefixo `NEXT_PUBLIC_`, nem versionar valores reais. Ambas estão em 
 - WhatsApp comercial: definir e configurar `ADSCOM_WHATSAPP_NUMBER`; até lá, o contato da página não tem canal.
 - Teste em iPhone real da trava de rolagem do menu mobile (validada apenas no Chrome).
 - Medidas e preço da placa ainda "A definir".
-- Remover a conta e a empresa de demonstração usadas na homologação do Supabase local.
+- Remover a conta e a empresa de demonstração usadas na homologação do Supabase local (Etapa D, ainda não autorizada).
+- Integração na `main`: V11 e V12 (incrementos 1 e 2), homologadas, estão só no worktree, sem commit.
+- Página da placa: a nota pública do menu ("destinos bloqueados são omitidos a cada acesso") continua visível ao CLIENTE em placa com menu. O texto é exigido por um teste existente; revisar o vocabulário exige decidir antes.
+
+### Refinamentos visuais futuros da lista de placas (não implementados)
+
+- No celular, a rolagem horizontal dos filtros corta "Inativas" e "Sem destino" na borda. Avaliar um indicador de rolagem ou a quebra em duas linhas.
+- O destino "Menu Digital — nome" na lista só foi verificado pelos testes HTTP, não em captura. Revisar visualmente quando houver menu publicado associado a placas.
+- URL direta longa: hoje é truncada com `title`. Avaliar mostrar só o domínio, com a URL completa na página da placa.
+- Nome amigável da placa: exige coluna nova, permissões e fluxo do ADMIN; fica fora da camada visual.
+- Busca por destino ou pelo nome do menu: não incluída; exige definir as regras antes.
+- Com dezenas de milhares de placas por empresa, medir de novo e avaliar o índice `(organization_id, status, created_at, id)` por migration.
 - Melhorias opcionais: remover exports sem uso se continuarem sem uso; unificar o desenho da estrela, repetido em quatro componentes.

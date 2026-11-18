@@ -16,7 +16,7 @@ Implementado em 30/09/2026. O usuário confirmou na revisão da Etapa 07 seleç�
 | `/app/relatorios` | Relatórios |
 | `/app/configuracoes` | Configurações |
 
-Desde o incremento 1 da V1 NFC (10/11/2026), `/app/nfc` lista em modo somente leitura as placas da empresa atual; veja [administração](administracao.md). Presença, Avaliações, Relatórios e Configurações mostram somente título e estado vazio "Em breve"; a Visão geral lista os módulos disponíveis e os futuros. Não há métricas, integrações ou dados fictícios. Desde a frente visual (15–16/11/2026), a navegação fica numa navbar clara no topo (links inline a partir de 1280 px, roláveis abaixo disso), com empresa atual, troca de empresa e menu da conta; veja [identidade visual](identidade-visual.md). Há indicação da página ativa, rótulos nos campos, foco visível e atalho para o conteúdo.
+Desde o incremento 1 da V1 NFC (10/11/2026), `/app/nfc` lista em modo somente leitura as placas da empresa atual; veja [administração](administracao.md). Desde a V12, incremento 1 (homologada em 17/11/2026), a lista é paginada no servidor (25 por página, ordem `created_at, id`), com filtros por estado e "Sem destino", busca por código público ou unidade e contagens. Tudo vem de parâmetros GET validados e é lido com o cliente da sessão (RLS). Detalhes em [identidade visual](identidade-visual.md). Presença, Avaliações, Relatórios e Configurações mostram somente título e estado vazio "Em breve". Desde a V11 (homologada em 18/11/2026), a Visão geral é um painel de estado: uma única ação contextual, que nunca publica, e contagens reais de menus, placas e destinos, com as mesmas leituras (RLS) das telas de NFC. Não há métricas, integrações ou dados fictícios. Desde a frente visual (15–16/11/2026), a navegação fica numa navbar clara no topo, com empresa atual, troca de empresa e menu da conta. Desde a V11, a navbar tem uma linha de 65 px, links na barra a partir de 1280 px e, abaixo disso, menu em `<dialog>`; a troca de empresa também é feita num `<dialog>`. Veja [identidade visual](identidade-visual.md). Há indicação da página ativa, rótulos nos campos, foco visível e atalho para o conteúdo.
 
 ## Empresa atual e autorização
 
@@ -76,6 +76,8 @@ O Docker Desktop estava inicialmente desligado; foi iniciado usando a instalaç�
 - **Limitações:** editar exige JavaScript (Subir/Descer, adicionar e remover); sem JavaScript só o salvamento do conteúdo enviado funciona. A pré-visualização mostra o **rascunho salvo**. A associação de placas pela tela é o 08D.2 (abaixo).
 
 ## Menu Digital na placa (V1 NFC, incremento 08D.2)
+
+Desde a V12, incremento 2 (homologado em 17/11/2026), a página da placa reúne destino publicado e escolha do próximo destino num único cartão, com a alternância "Menu Digital | Link direto" feita só com CSS. Os dois formulários continuam sempre no HTML, e o fluxo descrito abaixo não mudou. Detalhes em [identidade visual](identidade-visual.md).
 
 - **Onde:** na página da placa `/app/nfc/{id}`, para CLIENTE em placa ACTIVE e para ADMIN com a empresa selecionada em qualquer estado (F1). Em placa não ativa, o CLIENTE continua vendo só "disponível após a ativação pela equipe ADSCOM" (F7). `/admin/empresas` segue somente leitura. Sem migration e sem nova permissão: reaproveita `public.nfc_configure_plate_menu` (MENU) e `public.nfc_configure_plate_direct` (volta ao DIRECT).
 - **Selecionar → revisar → confirmar:**
