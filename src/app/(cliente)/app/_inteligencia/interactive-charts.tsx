@@ -283,7 +283,7 @@ export function ViewsTrend({ points, granularity = "week" }: { points: ViewsPoin
           const previous = points.length > 1 ? item.value(points[last - 1]) : 0;
           return (
             <ChartStat key={item.key} swatch={item.swatch} label={item.label} value={formatInt(current)}
-              note={previous > 0 ? `${signedPercent((current - previous) / previous)} sobre o ${unit} anterior` : `no último ${unit}`} />
+              note={previous > 0 ? `${signedPercent((current - previous) / previous)} sobre ${unit === "semana" ? "a" : "o"} ${unit} anterior` : `${unit === "semana" ? "na última" : "no último"} ${unit}`} />
           );
         })}
       </div>
