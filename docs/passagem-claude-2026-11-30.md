@@ -78,3 +78,23 @@ Estão no `AGENTS.md`: multiempresa com RLS, nada de `service_role` em consultas
   - nunca resetar;
   - não apagar a fixture de homologação nem as credenciais do resolvedor;
   - usuários de teste temporários são permitidos, desde que removidos no fim.
+
+## 6. Atualização: unificação feita (30/11/2026)
+
+O passo 4 foi executado no `main` (merge `1faf822`), com backup em tags (`backup/pre-unificacao-main`, `backup/pre-unificacao-visual`) e uma cópia do código em `C:\Projetos\ADSCOM\_backup-pre-unificacao-2026-11-30\`. Nada foi enviado ao GitHub: o `main` local está bem à frente de `origin/main`.
+
+**Resolução:** versão visual para a Visão geral, a Inteligência, `globals.css` e `icons.tsx`; versão do `main` para o editor de menus (a UX do V12 inc. 3.1 ficou de fora; `menu-editor-ui.ts` e seu teste unitário ficam como base para portar); mesclados à mão `Tabs` (`fill`, `count` e `scrollable`), `NfcTabs` com seis abas, `spaces.ts` com Pix e Wi-Fi, a suíte HTTP e os docs.
+
+**Verificado em cópia isolada (sem Supabase):** `tsc --noEmit` sem erros, ESLint sem avisos, 266 testes unitários aprovados. `next typegen` e `next build` não rodam fora do Windows (binário nativo), então os tipos de rota gerados não foram checados.
+
+**Ainda por rodar na máquina Windows**, com o Supabase local ligado e sem dev/build concorrentes:
+
+1. `npm run test:db`
+2. `npm run test:dashboard -- --preserve-resolver-credentials` (ou `node scripts/test-rls-api.mjs --dashboard --preserve-resolver-credentials`)
+3. `npm run build` e `npm run lint`
+4. Inspeção no navegador, no desktop e no celular a 320 px: as seis abas do NFC, a navegação por espaços, a Visão geral, Pix, Wi-Fi e o editor de menus.
+
+**Depois que passar:** encerrar os servidores das portas 3001, 3002 e 3003 (a 3000 fica com o `main`), remover o worktree da pasta visual (`git worktree remove`) e reavaliar se o editor do V12 inc. 3.1 deve ser portado.
+
+**Pendências de decisão:** `public/demo/bento-v6` e `.claude/` seguem sem commit (capturas de tela, `launch.json` e a demo); push e backup remoto; os planos das Etapas 3 e 4 do ecossistema não foram escritos.
+

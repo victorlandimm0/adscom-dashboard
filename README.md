@@ -2,7 +2,7 @@
 
 SaaS B2B multiempresa para acompanhar a presença e a evolução digital dos clientes da ADSCOM. ENTRAR, ESTRUTURAR e CRESCER são estágios; SOLUTIONS é uma vertical de tecnologia.
 
-A fundação das Etapas 01–07 está implementada: login/logout, sessão SSR, isolamento por RLS, contexto de empresa, shell do dashboard e administração mínima. A Etapa 08 consolida documentação e validações; veja o [relatório](docs/consolidacao.md). Presença, Avaliações, NFC, Relatórios e Configurações continuam placeholders. Não há integrações ou métricas de negócio.
+A fundação das Etapas 01–07 está implementada: login/logout, sessão SSR, isolamento por RLS, contexto de empresa, shell do dashboard e administração mínima. A Etapa 08 consolida documentação e validações; veja o [relatório](docs/consolidacao.md). Desde a unificação das frentes (30/11/2026), o painel tem navegação por espaços, NFC completo (placas, menus, Pix, Wi-Fi, métricas e protótipo da Loja), Configurações em leitura e a inteligência local com dados simulados e identificados; Agent e Solutions são páginas "em breve". Não há integrações externas.
 
 A Etapa 09 estabeleceu Organization → Locations, mantendo a empresa como tenant. A Etapa 10A acrescenta listagem, cadastro e renomeação de unidades na empresa administrativa, exclusivos de ADMIN_ADSCOM. Não há exclusão, transferência ou gestão de unidades pelo cliente. Fluxo e roteiro de revisão em [administração](docs/administracao.md).
 
