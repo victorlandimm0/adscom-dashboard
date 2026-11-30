@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { createMenu, newMenuIdempotencyKey, publishMenu, saveMenuDraft } from "../src/lib/nfc/menus.ts";
 import { configurePlateMenu, newPlateMenuIdempotencyKey } from "../src/lib/nfc/plate-menu-configuration.ts";
 import { configurePlateDirect, newIdempotencyKey } from "../src/lib/nfc/plate-configuration.ts";
+import { ensureMenuPhoto, locationIdentityBase } from "./test-identity-fixture.mjs";
 import { reviewSearch } from "../src/lib/nfc/plate-configuration-flow.ts";
 
 export async function testNfcPlatePageUi({ users, orgA, orgB, sql, login, formFields, choose }) {
@@ -53,7 +54,8 @@ export async function testNfcPlatePageUi({ users, orgA, orgB, sql, login, formFi
     if (publish) {
       const menu = success(await admin.from("nfc_menus").select("draft_revision, publication_revision, scope_revision").eq("id", menuId).single());
       assert.equal((await publishMenu(admin, { menuId, baseDraftRevision: menu.draft_revision, basePublicationRevision: menu.publication_revision,
-        baseScopeRevision: menu.scope_revision, idempotencyKey: newMenuIdempotencyKey("publish") })).status, "CONFIRMED");
+        baseScopeRevision: menu.scope_revision, baseIdentityRevision: ensureMenuPhoto(sql, menuId), baseLocationIdentityRevision: locationIdentityBase(sql, menuId),
+        idempotencyKey: newMenuIdempotencyKey("publish") })).status, "CONFIRMED");
     }
     return menuId;
   };

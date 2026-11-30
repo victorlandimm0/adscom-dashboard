@@ -220,13 +220,14 @@ export async function testDashboard({ users, orgA, orgB, key, sql, executorUrl, 
     await testNfcPixUi({ users, orgA, orgB, sql, login, formFields, choose });
     await testNfcWifiUi({ users, orgA, orgB, sql, login, formFields, choose });
     await testNfcMenuAccentUi({ users, orgA, sql, login, formFields, choose });
+    // Unificação (30/11/2026): lista paginada de placas e página da placa (frente visual, V12). Pressupõem a empresa A
+    // sem menus, por isso rodam antes dos cenários de identidade, que deixam menus até a limpeza final.
+    await testNfcPlateListUi({ users, orgA, orgB, sql, login, choose });
+    await testNfcPlatePageUi({ users, orgA, orgB, sql, login, formFields, choose });
     await testNfcMenuIdentityUi({ users, orgA, orgB, sql, login, formFields, choose, writerClient, writerId });
     await testNfcMenuLocationIdentityUi({ users, orgA, orgB, sql, login, choose, writerClient, writerId });
     await testPublicIdentityImageHttp({ users, orgA, orgB, sql, origin, writerClient, writerId, readerId });
     await testNfcPlateMenuModeUi({ users, orgA, orgB, sql, login, formFields, choose });
-    // Unificação (30/11/2026): lista paginada de placas e página da placa (frente visual, V12).
-    await testNfcPlateListUi({ users, orgA, orgB, sql, login, choose });
-    await testNfcPlatePageUi({ users, orgA, orgB, sql, login, formFields, choose });
 
     await choose(admin, orgB);
     adminPage = await admin.request("/app");
