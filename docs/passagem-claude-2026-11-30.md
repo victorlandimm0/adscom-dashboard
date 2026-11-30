@@ -87,14 +87,15 @@ O passo 4 foi executado no `main` (merge `1faf822`), com backup em tags (`backup
 
 **Verificado em cópia isolada (sem Supabase):** `tsc --noEmit` sem erros, ESLint sem avisos, 266 testes unitários aprovados. `next typegen` e `next build` não rodam fora do Windows (binário nativo), então os tipos de rota gerados não foram checados.
 
-**Ainda por rodar na máquina Windows**, com o Supabase local ligado e sem dev/build concorrentes:
+**Validado na máquina Windows (30/11/2026), com o Supabase local e o dev server parado:**
+- `npm run test:db`: 25 arquivos, 1907 asserções, PASS (igual ao registro anterior ao merge).
+- `npm run test:dashboard -- --preserve-resolver-credentials`: todos os cenários PASS, incluindo as seis rotas do shell, a lista paginada de placas e a página da placa. A primeira execução falhou só no teste da página da placa (commit `b6edb97` o adaptou: exigia a empresa A sem menus e publicava sem foto de perfil); a segunda passou inteira.
 
-1. `npm run test:db`
-2. `npm run test:dashboard -- --preserve-resolver-credentials` (ou `node scripts/test-rls-api.mjs --dashboard --preserve-resolver-credentials`)
-3. `npm run build` e `npm run lint`
-4. Inspeção no navegador, no desktop e no celular a 320 px: as seis abas do NFC, a navegação por espaços, a Visão geral, Pix, Wi-Fi e o editor de menus.
+**Ainda por fazer:**
+1. `npm run build` (também restaura o build com a configuração habitual depois do `test:dashboard`).
+2. Inspeção no navegador, no desktop e no celular a 320 px: as seis abas do NFC, a navegação por espaços, a Visão geral, Pix, Wi-Fi e o editor de menus. Os testes HTTP não substituem essa conferência.
 
-**Depois que passar:** encerrar os servidores das portas 3001, 3002 e 3003 (a 3000 fica com o `main`), remover o worktree da pasta visual (`git worktree remove`) e reavaliar se o editor do V12 inc. 3.1 deve ser portado.
+**Depois do build e da inspeção:** encerrar os servidores das portas 3001, 3002 e 3003 (a 3000 fica com o `main`), remover o worktree da pasta visual (`git worktree remove`) e reavaliar se o editor do V12 inc. 3.1 deve ser portado.
 
 **Pendências de decisão:** `public/demo/bento-v6` e `.claude/` seguem sem commit (capturas de tela, `launch.json` e a demo); push e backup remoto; os planos das Etapas 3 e 4 do ecossistema não foram escritos.
 
