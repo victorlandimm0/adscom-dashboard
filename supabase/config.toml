@@ -38,7 +38,9 @@ enable_confirmations = false
 enabled = false
 
 [storage]
-enabled = false
+# Habilitado SOMENTE para o ambiente local (identidade do menu, M1). Sem buckets nesta etapa;
+# nenhum efeito remoto. Limites de arquivo da identidade ainda nao homologados.
+enabled = true
 
 [analytics]
 enabled = false

@@ -16,6 +16,9 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:migrate": "supabase migration up --local",
+    "db:writer:local": "node scripts/setup-local-identity-writer.mjs",
+    "db:reader:local": "node scripts/setup-local-identity-reader.mjs",
+    "pix:keyring:local": "node scripts/setup-local-pix-keyring.mjs",
     "test:db": "supabase test db --local",
     "test:rls:api": "node scripts/test-rls-api.mjs",
     "test:dashboard": "node scripts/test-rls-api.mjs --dashboard"
@@ -25,8 +28,10 @@
     "@supabase/supabase-js": "2.117.2",
     "next": "16.4.6",
     "pg": "8.13.1",
+    "qrcode-generator": "2.0.4",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",
