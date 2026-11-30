@@ -7,6 +7,7 @@ import { buttonClass } from "@/components/ui/button";
 import { fieldClass, labelClass } from "@/components/ui/field";
 import { noticeClass } from "@/components/ui/status";
 import { cardClass } from "@/components/ui/surface";
+import { menuAccentFrom } from "@/lib/nfc/place-color";
 
 // Editor do rascunho (08D.1). Estado local; "Salvar rascunho" envia o conteudo inteiro com a revisao-base.
 // Em conflito ou erro, o texto digitado permanece (inclusive sem JavaScript, via estado da action).
@@ -21,13 +22,18 @@ const small = buttonClass({ variant: "secondary", size: "sm" });
 const section = `${cardClass} p-6 sm:p-7`;
 
 type Row = EditorButtonInput & { key: number };
+// 08F.1: "Avaliar no Google" fica fora da lista comum: no maximo um, sempre na posicao 1, sem titulo (rotulo padronizado).
+const google = "GOOGLE_REVIEW";
+const isGoogle = (row: { type: string }) => row.type === google;
 // Chaves deterministicas (mesmas no servidor e no navegador): a partir de um contador do proprio componente.
 const withKeys = (buttons: EditorButtonInput[], first: number): Row[] => buttons.map((button, index) => ({ ...button, key: first + index }));
-const plain = (name: string, description: string, theme: string, rows: Row[]): EditorInput =>
-  ({ displayName: name, description, theme, buttons: rows.map(({ type, title, destinationUrl, visible }) => ({ type, title, destinationUrl, visible })) });
+const plain = (name: string, description: string, theme: string, accent: string, rows: Row[]): EditorInput =>
+  ({ displayName: name, description, theme, accent, buttons: [...rows.filter(isGoogle), ...rows.filter(row => !isGoogle(row))]
+    .map(({ type, title, destinationUrl, visible }) => ({ type, title: isGoogle({ type }) ? "" : title, destinationUrl, visible })) });
 
-export function MenuEditor({ menuId, initialInput, initialState, published, publishedDraftRevision }: {
+export function MenuEditor({ menuId, initialInput, initialState, published, publishedDraftRevision, suggestedAccent }: {
   menuId: string; initialInput: EditorInput; initialState: SaveState; published: boolean; publishedDraftRevision: number | null;
+  suggestedAccent: string | null;
 }) {
   const [state, formAction, pending] = useActionState(saveMenuDraftAction, initialState);
   const [, startTransition] = useTransition();
@@ -35,6 +41,7 @@ export function MenuEditor({ menuId, initialInput, initialState, published, publ
   const [name, setName] = useState(start.displayName);
   const [description, setDescription] = useState(start.description);
   const [theme, setTheme] = useState(start.theme);
+  const [accent, setAccent] = useState(start.accent ?? "");
   const [rows, setRows] = useState<Row[]>(() => withKeys(start.buttons, 0));
   const [nextKey, setNextKey] = useState(start.buttons.length);
   const [saved, setSaved] = useState(JSON.stringify(state.saved ?? initialInput));
@@ -45,18 +52,18 @@ export function MenuEditor({ menuId, initialInput, initialState, published, publ
     setHandled(state);
     setConfirmDiscard(false);
     if (state.status === "SAVED" && state.saved) {
-      setName(state.saved.displayName); setDescription(state.saved.description); setTheme(state.saved.theme);
+      setName(state.saved.displayName); setDescription(state.saved.description); setTheme(state.saved.theme); setAccent(state.saved.accent ?? "");
       setRows(withKeys(state.saved.buttons, nextKey)); setNextKey(nextKey + state.saved.buttons.length); setSaved(JSON.stringify(state.saved));
     }
   }
-  const input = plain(name, description, theme, rows);
+  const input = plain(name, description, theme, accent, rows);
   const dirty = JSON.stringify(input) !== saved;
   const view = state.view;
   const errorAt = (kind: FieldError["field"], index?: number) => state.errors.some(e => e.field === kind && (index === undefined || e.index === index));
   const update = (index: number, patch: Partial<EditorButtonInput>) => setRows(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   const move = (index: number, delta: number) => {
     const target = index + delta;
-    if (target < 0 || target >= rows.length) return;
+    if (target < 0 || target >= rows.length || isGoogle(rows[target])) return;
     const copy = [...rows];
     [copy[index], copy[target]] = [copy[target], copy[index]];
     setRows(copy);
@@ -101,6 +108,7 @@ export function MenuEditor({ menuId, initialInput, initialState, published, publ
               ))}
             </div>
           </fieldset>
+          <AccentPicker accent={accent} setAccent={setAccent} theme={theme} suggested={suggestedAccent} invalid={errorAt("accent")} />
         </section>
 
         <section aria-labelledby="buttons-title" className={section}>
@@ -108,9 +116,13 @@ export function MenuEditor({ menuId, initialInput, initialState, published, publ
             <h2 id="buttons-title" className="font-display text-h3 font-semibold text-ink">Botões</h2>
             <p className="text-aux text-graphite-600" data-testid="button-count">{rows.length} de {maxButtons} botões (inclui ocultos)</p>
           </div>
+          <GoogleReview rows={rows} errorAt={errorAt} update={update} small={small}
+            onAdd={() => { setRows([{ type: google, title: "", destinationUrl: "", visible: true, key: nextKey }, ...rows]); setNextKey(nextKey + 1); }}
+            onRemove={() => setRows(rows.filter(row => !isGoogle(row)))} />
           {rows.length === 0 && <p className="mt-5 rounded-field border border-dashed border-graphite-300 p-5 text-aux text-graphite-600">Nenhum botão ainda. Adicione links para o site, agendamento ou cardápio.</p>}
           <ol className="mt-5 space-y-3">
             {rows.map((row, index) => {
+              if (isGoogle(row)) return null;
               const id = `button-${row.key}`;
               return (
                 <li key={row.key} className="rounded-field border border-graphite-200 bg-graphite-50 p-4 sm:p-5" data-testid="button-row">
@@ -143,7 +155,7 @@ export function MenuEditor({ menuId, initialInput, initialState, published, publ
                       Visível para o público
                     </label>
                     <div className="mt-3 flex flex-wrap gap-2 border-t border-graphite-200 pt-3">
-                      <button type="button" onClick={() => move(index, -1)} disabled={index === 0} className={small}>Subir<span className="sr-only"> o botão nº {index + 1}</span></button>
+                      <button type="button" onClick={() => move(index, -1)} disabled={index === 0 || isGoogle(rows[index - 1])} className={small}>Subir<span className="sr-only"> o botão nº {index + 1}</span></button>
                       <button type="button" onClick={() => move(index, 1)} disabled={index === rows.length - 1} className={small}>Descer<span className="sr-only"> o botão nº {index + 1}</span></button>
                       <button type="button" onClick={() => setRows(rows.filter((_, i) => i !== index))} className={small}>Remover<span className="sr-only"> o botão nº {index + 1}</span></button>
                     </div>
@@ -232,4 +244,91 @@ function SaveFeedback({ state, editorUrl, confirmDiscard, onAskDiscard }: { stat
     : state.status === "UNKNOWN" ? "Não foi possível confirmar o salvamento. Suas alterações continuam aqui; recarregue a página em outra aba para conferir antes de salvar de novo."
     : "Não foi possível salvar agora. Suas alterações continuam aqui; tente novamente.";
   return <p role="alert" data-testid="save-feedback" className={noticeClass("danger")}>{text}</p>;
+}
+
+// 08F.1: cartao proprio do "Avaliar no Google" (sem titulo e sem reordenacao). O link so e aceito nos formatos oficiais;
+// o banco revalida tudo. Oculto continua contando nas 10 vagas e so some do publico depois de publicado.
+function GoogleReview({ rows, errorAt, update, onAdd, onRemove, small }: {
+  rows: Row[]; errorAt: (kind: FieldError["field"], index?: number) => boolean; update: (index: number, patch: Partial<EditorButtonInput>) => void;
+  onAdd: () => void; onRemove: () => void; small: string;
+}) {
+  const index = rows.findIndex(isGoogle);
+  if (index < 0) {
+    return (
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-field border border-dashed border-graphite-300 p-4" data-testid="google-review-empty">
+        <p className="text-aux text-graphite-600">Peça avaliações no Google com um botão em destaque, sempre no topo do menu.</p>
+        <button type="button" onClick={onAdd} disabled={rows.length >= maxButtons} className={small} data-testid="add-google-review">Adicionar “Avaliar no Google”</button>
+      </div>
+    );
+  }
+  const row = rows[index];
+  const invalid = errorAt("destinationUrl", index);
+  return (
+    <div className="mt-5 rounded-field border border-ink bg-white p-4 sm:p-5" data-testid="google-review-row">
+      <fieldset>
+        <legend className="text-aux font-semibold text-ink">Botão nº 1 — Avaliar no Google{row.visible ? "" : " (oculto)"}</legend>
+        <p className="mt-1 text-aux text-graphite-600">Fica sempre em primeiro, com destaque. O texto do botão é padronizado.</p>
+        <label htmlFor="google-review-url" className={`${labelClass} mt-4`}>Link de avaliação do Google</label>
+        <input id="google-review-url" value={row.destinationUrl} onChange={e => update(index, { destinationUrl: e.target.value })} maxLength={2048}
+          inputMode="url" autoComplete="off" spellCheck={false} aria-invalid={invalid} aria-describedby="google-review-url-help" className={`${fieldClass} mt-2 font-code`} />
+        <p id="google-review-url-help" className={`mt-1.5 text-aux ${invalid ? "text-danger-700" : "text-graphite-600"}`}>
+          {invalid ? "Link inválido. Use o link de avaliação do Perfil da Empresa no Google (https://g.page/r/…/review) ou https://search.google.com/local/writereview?placeid=…"
+            : "No Perfil da Empresa no Google, use “Pedir avaliações” e cole o link (https://g.page/r/…/review). Busca ou página do Maps não são aceitas."}
+        </p>
+        <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2.5 text-aux font-medium text-ink">
+          <input type="checkbox" checked={row.visible} onChange={e => update(index, { visible: e.target.checked })} className="size-4 accent-ink" />
+          Visível para o público
+        </label>
+        <div className="mt-3 border-t border-graphite-200 pt-3">
+          <button type="button" onClick={onRemove} className={small}>Remover<span className="sr-only"> o botão Avaliar no Google</span></button>
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
+// Etapa 4 ("Chegada"): cor do menu CONFIRMADA pelo estabelecimento. A sugestao vem da foto de perfil/capa do rascunho;
+// o servidor calcula o trio com contraste garantido para o tema e a publicacao congela esse trio.
+const adscom = "#1558C9";
+function AccentPicker({ accent, setAccent, theme, suggested, invalid }: {
+  accent: string; setAccent: (value: string) => void; theme: string; suggested: string | null; invalid: boolean;
+}) {
+  const mode = accent === "" ? "adscom" : suggested && accent.toUpperCase() === suggested ? "suggested" : "custom";
+  const [custom, setCustom] = useState(mode === "custom" ? accent : suggested ?? "#C2410C");
+  const themeKey = theme === "DARK" ? "DARK" : "LIGHT";
+  const palette = menuAccentFrom(accent === "" ? adscom : accent, themeKey);
+  const option = "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full border border-graphite-300 bg-white px-4 text-aux font-semibold transition-colors duration-150 hover:border-graphite-500 has-[:checked]:border-ink has-[:checked]:ring-1 has-[:checked]:ring-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cobalt-500";
+  const swatch = (color: string) => <span aria-hidden="true" className="size-4 rounded-full border border-graphite-300" style={{ background: color }} />;
+  return (
+    <fieldset className="mt-5" data-testid="accent-picker">
+      <legend className={labelClass}>Cor do menu</legend>
+      <p className="mt-1 text-aux text-graphite-600">Usada no botão principal, nos ícones e nos detalhes. O contraste é ajustado automaticamente para o tema.</p>
+      <div className="mt-2 flex flex-wrap gap-2.5">
+        {suggested && (
+          <label className={option}>
+            <input type="radio" name="accent-choice" checked={mode === "suggested"} onChange={() => setAccent(suggested)} className="size-4 accent-ink" />
+            {swatch(suggested)}Sugestão da foto
+          </label>
+        )}
+        <label className={option}>
+          <input type="radio" name="accent-choice" checked={mode === "adscom"} onChange={() => setAccent("")} className="size-4 accent-ink" />
+          {swatch(adscom)}Padrão ADSCOM
+        </label>
+        <label className={option}>
+          <input type="radio" name="accent-choice" checked={mode === "custom"} onChange={() => setAccent(custom.toUpperCase())} className="size-4 accent-ink" />
+          Outra cor
+          <input type="color" aria-label="Escolher outra cor" value={custom.toLowerCase()} className="h-7 w-9 cursor-pointer rounded border border-graphite-300 bg-white p-0.5"
+            onChange={e => { setCustom(e.target.value); setAccent(e.target.value.toUpperCase()); }} />
+        </label>
+      </div>
+      {!suggested && <p className="mt-2 text-aux text-graphite-600">Envie uma foto de perfil com cores da marca para receber uma sugestão.</p>}
+      {palette && (
+        <div className="mt-3 flex flex-wrap items-center gap-3" data-testid="accent-sample">
+          <span className="inline-flex min-h-10 items-center rounded-full px-4 text-aux font-semibold" style={{ background: palette.color, color: palette.onColor }}>Botão principal</span>
+          <span className="inline-flex items-center gap-2 text-aux text-graphite-600">{swatch(palette.inkColor)}Ícones e detalhes</span>
+        </div>
+      )}
+      {invalid && <p className="mt-1.5 text-aux text-danger-700">Cor inválida. Escolha a sugestão, o padrão ou outra cor.</p>}
+    </fieldset>
+  );
 }

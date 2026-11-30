@@ -95,7 +95,8 @@ export async function testPublicResolverHttp({ users, orgA, orgB, sql, login, or
     // GET e HEAD: mesmo status e os MESMOS cabeçalhos, exceto os de transferência/conexão que o framework
     // controla (Next 16.4.6 omite Content-Length e usa Transfer-Encoding no GET). HEAD nunca tem corpo.
     const framing = new Set(["content-length", "transfer-encoding", "date", "connection", "keep-alive"]);
-    const comparable = (response) => [...response.headers].filter(([name]) => !framing.has(name)).sort(([a], [b]) => a.localeCompare(b));
+    const comparable = (response) => [...response.headers].filter(([name]) => !framing.has(name))
+      .map(([name, value]) => [name, value.replace(/'nonce-[A-Za-z0-9+/=]+'/g, "'nonce-N'")]).sort(([a], [b]) => a.localeCompare(b));
     for (const path of [`/p/${prepared.code}`, `/p/${valid.code}`]) {
       // Sem compressão nas duas requisições: compara de igual para igual (o Next comprime o GET com gzip).
       const identity = { "Accept-Encoding": "identity" };

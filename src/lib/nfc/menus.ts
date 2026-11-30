@@ -1,5 +1,7 @@
+import { isMenuAccentFor, type MenuAccent } from "./place-color.ts";
 import { randomUUID } from "node:crypto";
 import { isMenuText, menuTextLimits } from "./menu-text.ts";
+import { isGoogleReviewUrl } from "./google-review.ts";
 import { isHttpsDestination, type RpcClient } from "./plate-configuration.ts";
 
 // Menu Digital Inteligente, incremento 08A: criacao, rascunho e publicacao por RPC unica (uma chamada =
@@ -9,10 +11,11 @@ export const createMenuRpc = "nfc_create_menu";
 export const saveMenuDraftRpc = "nfc_save_menu_draft";
 export const publishMenuRpc = "nfc_publish_menu";
 
-// Catalogo fechado V1 (8 tipos). No 08A somente os tres tipos HTTPS de titulo configuravel podem ser
-// cadastrados; Google e os demais permanecem previstos na estrutura, com cadastro indisponivel (M3).
+// Catalogo fechado V1 (8 tipos). Cadastro disponivel: os tres tipos HTTPS de titulo configuravel (08A) e, desde o
+// 08F.1, "Avaliar no Google" (sem titulo: rotulo padronizado; link oficial; posicao 1 quando visivel; um por menu).
+// Os demais (WhatsApp, Instagram, Localizacao, Telefone) continuam previstos na estrutura, com cadastro indisponivel.
 export const menuButtonTypes = ["GOOGLE_REVIEW", "WHATSAPP", "INSTAGRAM", "WEBSITE", "LOCATION", "PHONE", "SCHEDULING", "FOOD_MENU"] as const;
-export const editableMenuButtonTypes = ["WEBSITE", "SCHEDULING", "FOOD_MENU"] as const;
+export const editableMenuButtonTypes = ["GOOGLE_REVIEW", "WEBSITE", "SCHEDULING", "FOOD_MENU"] as const;
 export type MenuButtonType = (typeof menuButtonTypes)[number];
 export type EditableMenuButtonType = (typeof editableMenuButtonTypes)[number];
 export type MenuTheme = "LIGHT" | "DARK";
@@ -30,6 +33,8 @@ export type MenuDraftContent = {
   displayName: string | null;
   description: string | null;
   theme: MenuTheme;
+  // Etapa 4: trio final da cor do menu; null = Cobalt ADSCOM; ausente = manter o atual.
+  accent?: MenuAccent | null;
   buttons: MenuDraftButton[];
 };
 
@@ -40,6 +45,10 @@ export type MenuState = {
   id: string; organizationId: string; draftRevision: number; publicationRevision: number; currentPublicationId: string | null;
   // Alcance (08B): informado pela publicacao; criar/salvar nao o alteram.
   scopeRevision?: number;
+  // Identidade (M2.1): informada pela publicacao.
+  identityRevision?: number;
+  // Conjunto de substituicoes por unidade (M2.2): contador agregado informado pela publicacao.
+  locationIdentityRevision?: number;
 };
 // CONFIRMED: banco confirmou. ABORTED: erro do banco/PostgREST (transacao desfeita). UNKNOWN: rede/timeout ou
 // resposta inverificavel; nunca e falha definitiva. Criar/publicar: reenviar o MESMO pedido (mesma chave)
@@ -63,23 +72,28 @@ export function isMenuDraftButton(value: unknown): value is MenuDraftButton {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   if (!hasExactKeys(value, ["position", "type", "title", "destinationUrl", "visible"])) return false;
   const b = value as Record<string, unknown>;
-  return Number.isInteger(b.position) && (b.position as number) >= 1 && (b.position as number) <= maxMenuButtons
-    && (editableMenuButtonTypes as readonly unknown[]).includes(b.type)
-    && typeof b.visible === "boolean"
-    && (b.title === null || isMenuText(b.title, menuTextLimits.buttonTitle))
+  if (!Number.isInteger(b.position) || (b.position as number) < 1 || (b.position as number) > maxMenuButtons
+    || !(editableMenuButtonTypes as readonly unknown[]).includes(b.type) || typeof b.visible !== "boolean") return false;
+  // 08F.1: Google sem titulo, link oficial e, quando visivel, na posicao 1 (mesmas regras do banco).
+  if (b.type === "GOOGLE_REVIEW") return b.title === null && (b.destinationUrl === null || isGoogleReviewUrl(b.destinationUrl))
+    && (!b.visible || b.position === 1);
+  return (b.title === null || isMenuText(b.title, menuTextLimits.buttonTitle))
     && (b.destinationUrl === null || isHttpsDestination(b.destinationUrl));
 }
 
 export function isMenuDraftContent(value: unknown): value is MenuDraftContent {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  if (!hasExactKeys(value, ["displayName", "description", "theme", "buttons"])) return false;
+  // Cor do menu (etapa 4): chave OPCIONAL; ausente = o banco mantem a cor atual do rascunho.
+  const withAccent = hasExactKeys(value, ["displayName", "description", "theme", "buttons", "accent"]);
+  if (!withAccent && !hasExactKeys(value, ["displayName", "description", "theme", "buttons"])) return false;
   const c = value as Record<string, unknown>;
   if (!(c.displayName === null || isMenuText(c.displayName, menuTextLimits.displayName))) return false;
   if (!(c.description === null || isMenuText(c.description, menuTextLimits.description))) return false;
   if (c.theme !== "LIGHT" && c.theme !== "DARK") return false;
+  if (withAccent && !(c.accent === null || isMenuAccentFor(c.accent, c.theme))) return false;
   if (!Array.isArray(c.buttons) || c.buttons.length > maxMenuButtons || !c.buttons.every(isMenuDraftButton)) return false;
   const positions = new Set(c.buttons.map(button => (button as MenuDraftButton).position));
-  return positions.size === c.buttons.length;
+  return positions.size === c.buttons.length && c.buttons.filter(button => (button as MenuDraftButton).type === "GOOGLE_REVIEW").length <= 1;
 }
 
 // Pre-verificacao para a interface (o banco revalida integralmente e consulta bloqueios, que aqui nao
@@ -87,7 +101,7 @@ export function isMenuDraftContent(value: unknown): value is MenuDraftContent {
 export function isPublishableDraft(content: MenuDraftContent): boolean {
   return isMenuDraftContent(content) && content.displayName !== null && content.buttons.length >= 1
     && content.buttons.some(button => button.visible)
-    && content.buttons.every(button => button.title !== null && button.destinationUrl !== null);
+    && content.buttons.every(button => button.destinationUrl !== null && (button.type === "GOOGLE_REVIEW" || button.title !== null));
 }
 
 export function newMenuIdempotencyKey(operation: "create" | "publish"): string {
@@ -123,9 +137,13 @@ function readMenuState(value: unknown): MenuState | null {
   const current = m.currentPublicationId;
   if (!((m.publicationRevision === 0 && current === null) || (m.publicationRevision !== 0 && typeof current === "string"))) return null;
   if (m.scopeRevision !== undefined && !isRevision(m.scopeRevision, 0)) return null;
+  if (m.identityRevision !== undefined && !isRevision(m.identityRevision, 1)) return null;
+  if (m.locationIdentityRevision !== undefined && !isRevision(m.locationIdentityRevision, 0)) return null;
   return { id: m.id, organizationId: m.organizationId, draftRevision: m.draftRevision as number,
     publicationRevision: m.publicationRevision as number, currentPublicationId: current as string | null,
-    ...(m.scopeRevision !== undefined ? { scopeRevision: m.scopeRevision as number } : {}) };
+    ...(m.scopeRevision !== undefined ? { scopeRevision: m.scopeRevision as number } : {}),
+    ...(m.identityRevision !== undefined ? { identityRevision: m.identityRevision as number } : {}),
+    ...(m.locationIdentityRevision !== undefined ? { locationIdentityRevision: m.locationIdentityRevision as number } : {}) };
 }
 
 async function callMenuRpc(client: RpcClient, fn: string, args: Record<string, unknown>,
@@ -166,15 +184,21 @@ export async function saveMenuDraft(client: RpcClient,
 // Publicar confirma rascunho, publicacao vigente E alcance (08B): baseScopeRevision e a revisao do conjunto de
 // placas associadas apresentado ao usuario. Leia scope_revision ANTES da lista de placas: se a lista mudar
 // depois, a revisao lida fica desatualizada e a publicacao falha com REVISION_CONFLICT (nunca o contrario).
+// M2.1: baseIdentityRevision e a revisao da identidade (foto/capa/enquadramento) APRESENTADA na revisao; o banco
+// recusa com PT409 se ela mudou e com PT422 se nao ha foto de perfil. O snapshot publicado e o da identidade revisada.
+// M2.2: baseLocationIdentityRevision e o contador agregado das substituicoes por unidade APRESENTADO na revisao.
 export async function publishMenu(client: RpcClient, request: { menuId: string; baseDraftRevision: number;
-  basePublicationRevision: number; baseScopeRevision: number; idempotencyKey: string }): Promise<MenuResult> {
+  basePublicationRevision: number; baseScopeRevision: number; baseIdentityRevision: number; baseLocationIdentityRevision: number;
+  idempotencyKey: string }): Promise<MenuResult> {
   if (!uuidPattern.test(String(request?.menuId)) || !isRevision(request?.baseDraftRevision, 1)
     || !isRevision(request?.basePublicationRevision, 0) || !isRevision(request?.baseScopeRevision, 0)
+    || !isRevision(request?.baseIdentityRevision, 1) || !isRevision(request?.baseLocationIdentityRevision, 0)
     || !idempotencyKeyPattern.test(String(request?.idempotencyKey))) {
     return { status: "ABORTED", reason: "INVALID_REQUEST" };
   }
   return callMenuRpc(client, publishMenuRpc, { menu_id: request.menuId, base_draft_revision: request.baseDraftRevision,
     base_publication_revision: request.basePublicationRevision, base_scope_revision: request.baseScopeRevision,
+    base_identity_revision: request.baseIdentityRevision, base_location_identity_revision: request.baseLocationIdentityRevision,
     idempotency_key: request.idempotencyKey },
   (data, menu) => {
     const current = data.current as Record<string, unknown> | undefined;
@@ -183,6 +207,9 @@ export async function publishMenu(client: RpcClient, request: { menuId: string; 
     // Replay informa a publicacao VIGENTE (nunca reativa uma publicacao antiga).
     return data.outcome !== "COMMITTED" || (data.publicationId === menu.currentPublicationId
       && menu.publicationRevision === request.basePublicationRevision + 1 && current.draftRevision === request.baseDraftRevision
-      && current.scopeRevision === request.baseScopeRevision && menu.scopeRevision === request.baseScopeRevision);
+      && current.scopeRevision === request.baseScopeRevision && menu.scopeRevision === request.baseScopeRevision
+      && current.identityRevision === request.baseIdentityRevision && menu.identityRevision === request.baseIdentityRevision
+      && current.locationIdentityRevision === request.baseLocationIdentityRevision
+      && menu.locationIdentityRevision === request.baseLocationIdentityRevision);
   });
 }

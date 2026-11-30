@@ -4,6 +4,20 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select no_plan();
 
+-- M2.1: foto de perfil obrigatoria em NOVAS publicacoes. FIXTURE DE TESTE (desfeita pelo rollback deste arquivo):
+-- todo menu criado aqui recebe uma foto valida da propria empresa, para que os cenarios do 08A-08D continuem
+-- focados no que testam (base de identidade = 1). Foto obrigatoria e snapshots: 019_nfc_menu_identity_publication.
+create function pg_temp.m21_give_photo() returns trigger language plpgsql security definer set search_path = '' as $f$
+declare asset uuid := gen_random_uuid();
+begin
+  insert into public.nfc_identity_assets(id, organization_id, master_object, content_sha256, format, width, height, created_by)
+  values (asset, new.organization_id, new.organization_id::text || '/' || asset::text || '/master.webp', repeat('f', 64), 'webp', 512, 512, new.created_by);
+  update public.nfc_menus m set profile_asset_id = asset, profile_focus_x = 0.5, profile_focus_y = 0.5, profile_zoom = 1 where m.id = new.id;
+  return null;
+end $f$;
+create trigger m21_fixture_photo after insert on public.nfc_menus for each row execute function pg_temp.m21_give_photo();
+
+
 -- Usuarios: 1 CLIENTE A, 2 CLIENTE B, 3 ADMIN sem vinculo, 4 sem vinculo.
 insert into auth.users(id) values
 ('1b000000-0000-4000-8000-000000000001'), ('1b000000-0000-4000-8000-000000000002'),
@@ -52,7 +66,7 @@ select ok((select not prosecdef and proconfig @> array['default_transaction_isol
 select ok((select prosecdef and pg_get_userbyid(proowner)='nfc_configuration_owner' and proconfig @> array['search_path=""']
   from pg_proc where oid='nfc_private.configure_plate_menu(uuid,bigint,uuid,text)'::regprocedure),'Corpo DEFINER do dono de configuracao');
 select ok((select prosecdef and pg_get_userbyid(proowner)='nfc_menu_owner'
-  from pg_proc where oid='nfc_private.publish_menu(uuid,bigint,bigint,bigint,text)'::regprocedure),'Publicacao continua do nfc_menu_owner');
+  from pg_proc where oid='nfc_private.publish_menu(uuid,bigint,bigint,bigint,bigint,bigint,text)'::regprocedure),'Publicacao continua do nfc_menu_owner');
 select ok(not exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f',p.proowner))) a
   where p.proname in ('nfc_configure_plate_menu','configure_plate_menu','guard_plate_menu_published','publish_menu','nfc_publish_menu')
     and a.grantee = 0 and a.privilege_type = 'EXECUTE'),'PUBLIC sem EXECUTE nas rotinas do 08B');
@@ -91,7 +105,7 @@ insert into mn select n, ((public.nfc_create_menu(o::uuid, 'pm-create-'||n))->'m
 select is((public.nfc_save_menu_draft(id,1,jsonb_build_object('displayName','Menu '||n,'description',null,'theme','LIGHT','buttons',
   jsonb_build_array(jsonb_build_object('position',1,'type','WEBSITE','title','Site','destinationUrl','https://'||lower(n)||'.example.com/','visible',true)))))
   ->'menu'->>'draftRevision','2','Rascunho de '||n) from mn order by n;
-select is((public.nfc_publish_menu(id,2,0,0,'pm-pub-'||n))->>'outcome','COMMITTED','Publicacao inicial de '||n) from mn where n<>'M3' order by n;
+select is((public.nfc_publish_menu(id,2,0,0,1,0,'pm-pub-'||n))->>'outcome','COMMITTED','Publicacao inicial de '||n) from mn where n<>'M3' order by n;
 reset role;
 select ok((select bool_and(scope_revision=0) from public.nfc_menus where id in (select id from mn)),'Alcance inicial zero');
 
@@ -158,13 +172,13 @@ select throws_ok($$select public.nfc_configure_plate_menu('4b000000-0000-4000-80
 -- ===== Publicacao confirma o alcance (N3) =====
 select is((public.nfc_save_menu_draft((select id from mn where n='M1'),2,jsonb_build_object('displayName','Menu M1 v2','description',null,'theme','LIGHT','buttons',
   jsonb_build_array(jsonb_build_object('position',1,'type','WEBSITE','title','Site','destinationUrl','https://m1.example.com/v2','visible',true)))))->'menu'->>'draftRevision','3','M1 editado');
-select throws_ok($$select public.nfc_publish_menu((select id from mn where n='M1'),3,1,0,'pm-pub-stale')$$,'PT409',null,'Alcance desatualizado (0 x 5): PT409');
+select throws_ok($$select public.nfc_publish_menu((select id from mn where n='M1'),3,1,0,1,0,'pm-pub-stale')$$,'PT409',null,'Alcance desatualizado (0 x 5): PT409');
 -- Alcance lido, depois nova associacao antes da confirmacao: a confirmacao antiga falha.
 select is((public.nfc_configure_plate_menu('4b000000-0000-4000-8000-000000000001',3,(select id from mn where n='M1'),'pm-a1-back'))->>'outcome','COMMITTED','P1 volta para M1 entre revisao e confirmacao');
-select throws_ok($$select public.nfc_publish_menu((select id from mn where n='M1'),3,1,5,'pm-pub-5')$$,'PT409',null,'Associacao apos a revisao invalida a confirmacao');
-select is((public.nfc_publish_menu((select id from mn where n='M1'),3,1,6,'pm-pub-6'))->'current'->>'scopeRevision','6','Publicacao com alcance atual registra o alcance confirmado');
-select is((public.nfc_publish_menu((select id from mn where n='M1'),3,1,6,'pm-pub-6'))->>'outcome','IDEMPOTENT_REPLAY','Replay da publicacao');
-select throws_ok($$select public.nfc_publish_menu((select id from mn where n='M1'),3,1,5,'pm-pub-6')$$,'23505',null,'Mesma chave com outro alcance: conflito');
+select throws_ok($$select public.nfc_publish_menu((select id from mn where n='M1'),3,1,5,1,0,'pm-pub-5')$$,'PT409',null,'Associacao apos a revisao invalida a confirmacao');
+select is((public.nfc_publish_menu((select id from mn where n='M1'),3,1,6,1,0,'pm-pub-6'))->'current'->>'scopeRevision','6','Publicacao com alcance atual registra o alcance confirmado');
+select is((public.nfc_publish_menu((select id from mn where n='M1'),3,1,6,1,0,'pm-pub-6'))->>'outcome','IDEMPOTENT_REPLAY','Replay da publicacao');
+select throws_ok($$select public.nfc_publish_menu((select id from mn where n='M1'),3,1,5,1,0,'pm-pub-6')$$,'23505',null,'Mesma chave com outro alcance: conflito');
 select is((select scope_revision::int from public.nfc_menu_publications where idempotency_key='pm-pub-6'),6,'Alcance confirmado gravado na publicacao imutavel');
 
 -- ===== Repeticao antiga de DIRECT com a placa atualmente em MENU (revisao final do 08B) =====
@@ -195,7 +209,7 @@ select is((select concat_ws('|',
 -- ===== PT409 de alcance nao cria publicacao nem move o ponteiro =====
 insert into snap values ('pub', (select concat_ws('|', (select (scope_revision, draft_revision, publication_revision, current_publication_id)::text
   from public.nfc_menus where id=(select id from mn where n='M2')), (select count(*) from public.nfc_menu_publications where menu_id=(select id from mn where n='M2')))));
-select throws_ok($$select public.nfc_publish_menu((select id from mn where n='M2'),2,1,0,'pm-pub-m2-stale')$$,'PT409',null,'M2 com alcance desatualizado: PT409');
+select throws_ok($$select public.nfc_publish_menu((select id from mn where n='M2'),2,1,0,1,0,'pm-pub-m2-stale')$$,'PT409',null,'M2 com alcance desatualizado: PT409');
 select is((select concat_ws('|', (select (scope_revision, draft_revision, publication_revision, current_publication_id)::text
   from public.nfc_menus where id=(select id from mn where n='M2')), (select count(*) from public.nfc_menu_publications where menu_id=(select id from mn where n='M2')))),
   (select v from snap where n='pub'),'PT409: nenhuma publicacao criada e ponteiro intacto');

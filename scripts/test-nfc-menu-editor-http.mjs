@@ -2,8 +2,10 @@
 // criar, salvar (incompleto, invalido, conflito com texto preservado), autorizacao, CSRF, pre-visualizacao fiel e
 // privada, revisao/publicacao com revisoes apresentadas (PT409 em mudancas) e pagina publica inalterada ate publicar.
 import assert from "node:assert/strict";
+import { ensureMenuPhoto } from "./test-identity-fixture.mjs";
 import { randomBytes } from "node:crypto";
 import { previewMenu, readDraftStatus, readMenuScope } from "../src/lib/nfc/menu-editor.ts";
+import { readMenuIdentity } from "../src/lib/nfc/menu-identity-editor.ts";
 import { newMenuIdempotencyKey, publishMenu } from "../src/lib/nfc/menus.ts";
 import { renderMenuPage, unavailableBody } from "../src/lib/nfc/public-resolver-response.ts";
 import { configurePlateMenu, newPlateMenuIdempotencyKey } from "../src/lib/nfc/plate-menu-configuration.ts";
@@ -41,6 +43,7 @@ export async function testNfcMenuEditorUi({ users, orgA, orgB, sql, session, log
     assert.equal(created.response.status, 303);
     const menuId = location(created).pathname.split("/").pop();
     menuIds.push(menuId);
+    const identityBase = ensureMenuPhoto(sql, menuId);
     assert.equal(location(created).search, "?status=created");
     assert.equal(row(menuId), "1||0");
     const editor = await client.request(`/app/nfc/menus/${menuId}`);
@@ -105,7 +108,16 @@ export async function testNfcMenuEditorUi({ users, orgA, orgB, sql, session, log
     const previewHtml = await previewPage.text();
     assert.equal(previewPage.status, 200);
     const fresh = await readDraftStatus(users.a.client, menuId);
-    assert.equal(previewHtml, renderMenuPage(previewMenu(fresh.value.draft)), "HTML identico ao do visitante (renderMenuPage)");
+    const draftIdentity = await readMenuIdentity(users.a.client, menuId);
+    assert.equal(draftIdentity.status, "OK");
+    const expectedPreview = renderMenuPage(previewMenu(fresh.value.draft, { menuId, identity: { profile: draftIdentity.value.profile, cover: draftIdentity.value.cover } }));
+    // Etapa 3 ("Chegada"): o nonce do script proprio muda a cada resposta; o resto e identico.
+    const semNonce = (t) => t.replace(/nonce-[A-Za-z0-9+\/=]+'/g, "nonce-N'").replace(/nonce="[A-Za-z0-9+\/=]+"/g, 'nonce="N"');
+    assert.equal(semNonce(previewHtml), semNonce(expectedPreview.html), "HTML identico ao do visitante (renderMenuPage), com a identidade do RASCUNHO");
+    assert.equal(semNonce(previewPage.headers.get("content-security-policy")), semNonce(expectedPreview.csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'")), "CSP pelo hash dos estilos da propria resposta");
+    // M3.2: imagens do rascunho SOMENTE pela rota autenticada; nenhuma URL publica /p/ na previa.
+    assert.ok(!previewHtml.includes('src="/p/'), "previa sem rota publica");
+    for (const src of previewHtml.matchAll(/<img[^>]*\ssrc="([^"]*)"/g)) assert.match(src[1], new RegExp(`^${path}/identidade/[0-9a-f-]{36}$`));
     assert.ok(!previewHtml.includes("Bloqueado") && !previewHtml.includes("Oculto") && !/pr[eé]-visualiza/i.test(previewHtml), "sem bloqueado, oculto ou marcas");
     assert.match(previewPage.headers.get("cache-control") ?? "", /private/); assert.match(previewPage.headers.get("cache-control") ?? "", /no-store/);
     assert.match(previewPage.headers.get("content-security-policy") ?? "", /frame-ancestors 'self'$/);
@@ -171,21 +183,22 @@ export async function testNfcMenuEditorUi({ users, orgA, orgB, sql, session, log
     // Resultado incerto (UNKNOWN): a tela reconfirma com a MESMA chave e as MESMAS revisoes; nunca duplica.
     const bases = async () => {
       const d = await readDraftStatus(users.a.client, menuId), sc = await readMenuScope(users.a.client, menuId);
-      return { d: d.value.menu.draftRevision, p: d.value.menu.publicationRevision, s: sc.value.scopeRevision };
+      return { d: d.value.menu.draftRevision, p: d.value.menu.publicationRevision, s: sc.value.scopeRevision, i: identityBase, l: 0 };
     };
-    const unknownUrl = (key, b) => `${path}/publicar?unknown=1&key=${key}&d=${b.d}&p=${b.p}&s=${b.s}`;
+    const unknownUrl = (key, b) => `${path}/publicar?unknown=1&key=${key}&d=${b.d}&p=${b.p}&s=${b.s}&i=${b.i}&l=${b.l}`;
     // (a) A publicacao incerta FOI gravada (resposta perdida): reconfirmar reconhece a chave, sem nova publicacao.
     await post(client, path, fields, { base_revision: "7", content: content("Café Editor v4", [button("Quatro", "https://editor.example.com/v4")]) });
     const lostBases = await bases();
     const lostKey = newMenuIdempotencyKey("publish");
     assert.equal((await publishMenu(users.a.client, { menuId, baseDraftRevision: lostBases.d, basePublicationRevision: lostBases.p,
-      baseScopeRevision: lostBases.s, idempotencyKey: lostKey })).status, "CONFIRMED");
+      baseScopeRevision: lostBases.s, baseIdentityRevision: lostBases.i, baseLocationIdentityRevision: lostBases.l, idempotencyKey: lostKey })).status, "CONFIRMED");
     assert.equal(publications(menuId), 3);
     const unknownPage = await client.request(unknownUrl(lostKey, lostBases));
     assert.ok(unknownPage.html.includes('data-testid="publish-unknown"') && plain(unknownPage.html).includes("Confirmar novamente"));
     const unknownFields = formFields(unknownPage.html, 'name="base_scope_revision"');
     assert.deepEqual([unknownFields.get("idempotency_key"), unknownFields.get("base_draft_revision"), unknownFields.get("base_publication_revision"),
-      unknownFields.get("base_scope_revision")], [lostKey, String(lostBases.d), String(lostBases.p), String(lostBases.s)], "mesma chave e mesmas revisoes");
+      unknownFields.get("base_scope_revision"), unknownFields.get("base_identity_revision"), unknownFields.get("base_location_identity_revision")],
+      [lostKey, String(lostBases.d), String(lostBases.p), String(lostBases.s), String(lostBases.i), String(lostBases.l)], "mesma chave e mesmas revisoes");
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const retried = await post(client, `${path}/publicar`, unknownFields, { confirmation: "confirm" });
       assert.equal(location(retried).search, "?status=published");

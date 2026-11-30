@@ -46,7 +46,12 @@ test("rascunho: formato validado, incompleto permitido", () => {
   assert.equal(isMenuDraftContent(content({ buttons: [button({ title: null, destinationUrl: null, visible: false })] })), true);
   const rejected = [
     content({ theme: "BLUE" }), content({ displayName: "" }), content({ description: "a\nb" }), { ...content(), extra: 1 },
-    content({ buttons: [button({ type: "GOOGLE_REVIEW", title: null, destinationUrl: null })] }),
+    // 08F.1: Google com titulo (o rotulo e padronizado), link fora dos formatos oficiais, visivel fora da posicao 1, dois Google.
+    content({ buttons: [button({ type: "GOOGLE_REVIEW", title: "Avalie", destinationUrl: null })] }),
+    content({ buttons: [button({ type: "GOOGLE_REVIEW", title: null, destinationUrl: "https://www.google.com/search?q=loja" })] }),
+    content({ buttons: [button({ position: 2, type: "GOOGLE_REVIEW", title: null, destinationUrl: null, visible: true })] }),
+    content({ buttons: [button({ type: "GOOGLE_REVIEW", title: null, destinationUrl: null, visible: false }),
+      button({ position: 2, type: "GOOGLE_REVIEW", title: null, destinationUrl: null, visible: false })] }),
     content({ buttons: [button({ type: "WHATSAPP" })] }), content({ buttons: [button({ position: 11 })] }),
     content({ buttons: [button({ position: 1.5 })] }), content({ buttons: [button(), button({ type: "FOOD_MENU" })] }),
     content({ buttons: [button({ destinationUrl: "http://loja.example.com/" })] }), content({ buttons: [button({ title: "t".repeat(41) })] }),
@@ -56,6 +61,13 @@ test("rascunho: formato validado, incompleto permitido", () => {
   for (const value of rejected) assert.equal(isMenuDraftContent(value), false, JSON.stringify(value));
   const ten = content({ buttons: Array.from({ length: 10 }, (_, i) => button({ position: i + 1, visible: i === 0 })) });
   assert.equal(isMenuDraftContent(ten), true, "10 configurados, ocultos contam");
+  // 08F.1: Google aceito no rascunho (incompleto permitido), sempre sem titulo; oculto pode ficar em qualquer posicao.
+  const google = (overrides = {}) => button({ type: "GOOGLE_REVIEW", title: null, destinationUrl: "https://g.page/r/CQ6Nn3-3uKAmEBM/review", ...overrides });
+  for (const value of [content({ buttons: [google(), button({ position: 2 })] }), content({ buttons: [google({ destinationUrl: null })] }),
+    content({ buttons: [button(), google({ position: 5, visible: false })] }),
+    content({ buttons: [google({ destinationUrl: "https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4" })] })]) {
+    assert.equal(isMenuDraftContent(value), true, JSON.stringify(value).slice(0, 120));
+  }
 });
 
 test("pre-verificacao de publicacao: todos os configurados completos e um visivel", () => {
@@ -64,6 +76,11 @@ test("pre-verificacao de publicacao: todos os configurados completos e um visive
   assert.equal(isPublishableDraft(content({ buttons: [] })), false);
   assert.equal(isPublishableDraft(content({ buttons: [button({ visible: false })] })), false);
   assert.equal(isPublishableDraft(content({ buttons: [button(), button({ position: 2, title: null, visible: false })] })), false, "oculto incompleto");
+  // 08F.1: Google completo = link oficial (sem titulo); Google sem link nao publica, inclusive oculto.
+  const google = (overrides = {}) => button({ type: "GOOGLE_REVIEW", title: null, destinationUrl: "https://g.page/r/CQ6Nn3-3uKAmEBM/review", ...overrides });
+  assert.equal(isPublishableDraft(content({ buttons: [google(), button({ position: 2 })] })), true);
+  assert.equal(isPublishableDraft(content({ buttons: [google()] })), true, "somente o Google visivel tambem conta como botao utilizavel");
+  assert.equal(isPublishableDraft(content({ buttons: [google({ destinationUrl: null, visible: false }), button({ position: 2 })] })), false, "Google oculto sem link");
 });
 
 test("classificacao de erros do banco", () => {
@@ -94,9 +111,10 @@ test("RPCs: nada e enviado com pedido invalido; respostas verificadas", async ()
 
   const pubId = "4a000000-0000-4000-8000-000000000001";
   const published = { outcome: "COMMITTED", publicationId: pubId,
-    menu: menuState({ publicationRevision: 1, currentPublicationId: pubId, scopeRevision: 3 }),
-    current: { id: pubId, revision: 1, draftRevision: 2, scopeRevision: 3 } };
-  const request = { menuId, baseDraftRevision: 2, basePublicationRevision: 0, baseScopeRevision: 3, idempotencyKey: "menu-publish-1" };
+    menu: menuState({ publicationRevision: 1, currentPublicationId: pubId, scopeRevision: 3, identityRevision: 4, locationIdentityRevision: 2 }),
+    current: { id: pubId, revision: 1, draftRevision: 2, scopeRevision: 3, identityRevision: 4, locationIdentityRevision: 2 } };
+  const request = { menuId, baseDraftRevision: 2, basePublicationRevision: 0, baseScopeRevision: 3, baseIdentityRevision: 4,
+    baseLocationIdentityRevision: 2, idempotencyKey: "menu-publish-1" };
   assert.equal((await publishMenu(client(published), request)).publicationId, pubId);
   assert.deepEqual(await publishMenu(client({ ...published, current: { ...published.current, draftRevision: 1 } }), request),
     { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" }, "publicou outra revisao do rascunho");
@@ -105,6 +123,21 @@ test("RPCs: nada e enviado com pedido invalido; respostas verificadas", async ()
   assert.deepEqual(await publishMenu(client({ ...published, current: { ...published.current, scopeRevision: 4 } }), request),
     { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" }, "publicou com outro alcance");
   assert.deepEqual(await publishMenu(client(published), { ...request, baseScopeRevision: -1 }), { status: "ABORTED", reason: "INVALID_REQUEST" });
+  // M2.1: a identidade revisada e enviada e conferida na resposta; base 0 ou ausente nem chega ao banco.
+  assert.equal(calls.at(-1)[1].base_identity_revision, 4, "identidade enviada ao banco");
+  assert.deepEqual(await publishMenu(client({ ...published, current: { ...published.current, identityRevision: 3 } }), request),
+    { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" }, "publicou outra identidade");
+  for (const baseIdentityRevision of [0, undefined, 1.5]) {
+    assert.deepEqual(await publishMenu(client(published), { ...request, baseIdentityRevision }), { status: "ABORTED", reason: "INVALID_REQUEST" });
+  }
+  // M2.2: o conjunto de substituicoes por unidade revisado (contador agregado) e enviado e conferido; 0 e valido.
+  await publishMenu(client(published), request);
+  assert.equal(calls.at(-1)[1].base_location_identity_revision, 2, "agregado das unidades enviado ao banco");
+  assert.deepEqual(await publishMenu(client({ ...published, current: { ...published.current, locationIdentityRevision: 3 } }), request),
+    { status: "UNKNOWN", reason: "COMMIT_UNKNOWN" }, "publicou outro conjunto de unidades");
+  for (const baseLocationIdentityRevision of [-1, undefined, 0.5]) {
+    assert.deepEqual(await publishMenu(client(published), { ...request, baseLocationIdentityRevision }), { status: "ABORTED", reason: "INVALID_REQUEST" });
+  }
   const replayOld = { ...published, outcome: "IDEMPOTENT_REPLAY", publicationId: "4a000000-0000-4000-8000-000000000000" };
   assert.equal((await publishMenu(client(replayOld), request)).outcome, "IDEMPOTENT_REPLAY", "replay informa a vigente");
 });

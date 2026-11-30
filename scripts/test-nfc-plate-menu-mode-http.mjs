@@ -2,6 +2,7 @@
 // de Server Actions: selecionar -> revisar -> confirmar (caixa marcada), troca de menu, volta ao DIRECT com sugestao
 // editavel, permissoes CLIENTE x ADMIN, PT422/PT423/PT409/42501, UNKNOWN sem duplicar, CSRF, isolamento e concorrencia.
 import assert from "node:assert/strict";
+import { ensureMenuPhoto, locationIdentityBase } from "./test-identity-fixture.mjs";
 import { randomBytes } from "node:crypto";
 import { createMenu, newMenuIdempotencyKey, publishMenu, saveMenuDraft } from "../src/lib/nfc/menus.ts";
 import { configurePlateMenu, newPlateMenuIdempotencyKey } from "../src/lib/nfc/plate-menu-configuration.ts";
@@ -46,7 +47,7 @@ export async function testNfcPlateMenuModeUi({ users, orgA, orgB, sql, login, fo
     if (publish) {
       const menu = success(await admin.from("nfc_menus").select("draft_revision, publication_revision, scope_revision").eq("id", menuId).single());
       assert.equal((await publishMenu(admin, { menuId, baseDraftRevision: menu.draft_revision, basePublicationRevision: menu.publication_revision,
-        baseScopeRevision: menu.scope_revision, idempotencyKey: newMenuIdempotencyKey("publish") })).status, "CONFIRMED");
+        baseScopeRevision: menu.scope_revision, baseIdentityRevision: ensureMenuPhoto(sql, menuId), baseLocationIdentityRevision: locationIdentityBase(sql, menuId), idempotencyKey: newMenuIdempotencyKey("publish") })).status, "CONFIRMED");
     }
     return menuId;
   };

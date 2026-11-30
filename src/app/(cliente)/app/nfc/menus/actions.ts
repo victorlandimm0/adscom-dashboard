@@ -79,11 +79,15 @@ export async function publishMenuAction(formData: FormData): Promise<void> {
   if (formData.get("confirmation") !== "confirm") redirect(`${path}?status=confirmation-required`);
   const request = { menuId: context.menuId, baseDraftRevision: revision(formData.get("base_draft_revision"), 1) ?? -1,
     basePublicationRevision: revision(formData.get("base_publication_revision"), 0) ?? -1,
-    baseScopeRevision: revision(formData.get("base_scope_revision"), 0) ?? -1, idempotencyKey: String(formData.get("idempotency_key") ?? "") };
+    baseScopeRevision: revision(formData.get("base_scope_revision"), 0) ?? -1,
+    baseIdentityRevision: revision(formData.get("base_identity_revision"), 1) ?? -1,
+    baseLocationIdentityRevision: revision(formData.get("base_location_identity_revision"), 0) ?? -1,
+    idempotencyKey: String(formData.get("idempotency_key") ?? "") };
   const result = await publishMenu(context.supabase, request);
   if (result.status === "UNKNOWN") {
     const search = new URLSearchParams({ unknown: "1", key: request.idempotencyKey, d: String(request.baseDraftRevision),
-      p: String(request.basePublicationRevision), s: String(request.baseScopeRevision) });
+      p: String(request.basePublicationRevision), s: String(request.baseScopeRevision), i: String(request.baseIdentityRevision),
+      l: String(request.baseLocationIdentityRevision) });
     redirect(`${path}?${search}`);
   }
   if (result.status === "CONFIRMED") {

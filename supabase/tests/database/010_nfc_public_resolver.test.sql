@@ -3,6 +3,10 @@ begin isolation level serializable;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select no_plan();
+-- Credencial operacional nao e estado de instalacao. O contrato de criacao sem senha
+-- e verificado em tests/nfc-resolver-migration.test.mjs. Somente digest privado temporario.
+create temp table executor_credential_guard on commit drop as
+  select md5(coalesce(rolpassword, '')) as digest from pg_authid where rolname='nfc_resolver_executor';
 
 -- ===== Catalogo: papeis, privilegios minimos e superficie =====
 select is((select count(*) from nfc_private.public_hosts), 0::bigint, 'H7: hosts publicos inicialmente vazios');
@@ -10,7 +14,6 @@ select ok((select not rolcanlogin and not rolsuper and not rolbypassrls and not 
   from pg_roles where rolname='nfc_resolver_owner'),'Dono do resolver sem login, superusuario, BYPASSRLS, heranca ou criacao');
 select ok((select rolcanlogin and not rolsuper and not rolbypassrls and not rolinherit and not rolcreaterole and not rolcreatedb and not rolreplication
   and rolconnlimit = 5 from pg_roles where rolname='nfc_resolver_executor'),'Executor com login, CONNECTION LIMIT 5 e sem atributos privilegiados');
-select ok((select rolpassword is null from pg_authid where rolname='nfc_resolver_executor'),'Executor sem senha na migration');
 select ok((select rolconfig @> array['statement_timeout=1s','idle_in_transaction_session_timeout=5s','default_transaction_read_only=on']
   from pg_roles where rolname='nfc_resolver_executor'),'H6: limites e somente leitura no proprio papel');
 select ok(not exists (select 1 from pg_auth_members m where m.member=(select oid from pg_roles where rolname='nfc_resolver_executor')),'Executor nao e membro de nenhum papel');
@@ -22,7 +25,9 @@ select ok(not exists (select 1 from pg_class c join pg_namespace n on n.oid=c.re
       or has_any_column_privilege('nfc_resolver_executor', c.oid, 'SELECT,INSERT,UPDATE,REFERENCES'))),'Executor sem nenhum acesso a tabelas');
 select is((select array_agg(p.oid::regprocedure::text order by 1) from pg_proc p
   where p.pronamespace in ('public'::regnamespace,'nfc_private'::regnamespace) and has_function_privilege('nfc_resolver_executor', p.oid, 'EXECUTE')),
-  array['nfc_private.resolve_plate(text)'],'Executor executa somente resolve_plate (public e nfc_private)');
+  -- M3.0: a funcao de imagem (mesma resolucao interna); 08F.2: a leitura do Pix publicado (mesma resolucao interna).
+  array['nfc_private.resolve_plate(text)','nfc_private.resolve_plate_identity_image(text,text,text)','nfc_private.resolve_plate_pix(text)','nfc_private.resolve_plate_wifi(text)'],
+  'Executor executa somente resolve_plate, a funcao de imagem e as leituras do Pix e do Wi-Fi (public e nfc_private)');
 select ok(has_schema_privilege('nfc_resolver_executor','nfc_private','USAGE') and not has_schema_privilege('nfc_resolver_executor','nfc_private','CREATE')
   and not has_schema_privilege('nfc_resolver_executor','public','CREATE'),'Executor sem CREATE');
 select ok(not exists (select 1 from pg_class where relowner in (select oid from pg_roles where rolname in ('nfc_resolver_owner','nfc_resolver_executor'))),
@@ -40,7 +45,9 @@ select ok(has_column_privilege('nfc_resolver_owner','public.nfc_plates',c,'SELEC
 select ok(not has_column_privilege('nfc_resolver_owner','public.nfc_plates',c,'SELECT'),'Dono NAO le placa: '||c)
   from unnest(array['location_id','created_at','created_by','lifecycle_revision']) c;
 select ok(not has_column_privilege('nfc_resolver_owner','public.nfc_plate_configurations',c,'SELECT'),'Dono NAO le configuracao: '||c)
-  from unnest(array['idempotency_key','request_hash','created_by','created_at','location_id']) c;
+  from unnest(array['idempotency_key','request_hash','created_by','created_at']) c;
+-- M3.0: a unidade da configuracao passa a ser lida (identidade efetiva por unidade, somente do publicado).
+select ok(has_column_privilege('nfc_resolver_owner','public.nfc_plate_configurations','location_id','SELECT'),'Dono le a unidade da configuracao (M3.0)');
 select ok(not has_column_privilege('nfc_resolver_owner','public.nfc_security_blocks',c,'SELECT'),'Dono NAO le bloqueio: '||c)
   from unnest(array['applied_reason','applied_by','applied_at','apply_idempotency_key','released_reason','released_by','release_idempotency_key','id','affected_plates_at_apply']) c;
 select ok(not has_any_column_privilege('nfc_resolver_owner', c.oid, 'INSERT,UPDATE') and not has_table_privilege('nfc_resolver_owner', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE'),
@@ -188,5 +195,8 @@ select ok(not nfc_private.is_https_destination(u),'Sufixo reservado recusado: '|
   from unnest(array['https://loja.test/','https://a.example/','https://x.alt/','https://1.0.0.127.in-addr.arpa/']) u;
 select ok(nfc_private.is_https_destination(u),'Rotulo intermediario permitido: '||u)
   from unnest(array['https://test.loja.com.br/','https://example.com/','https://alt.example.org/','https://arpa.shop.com/']) u;
+select ok((select digest from executor_credential_guard) =
+  (select md5(coalesce(rolpassword, '')) from pg_authid where rolname='nfc_resolver_executor'),
+  'Credencial operacional do executor preservada sem exposicao');
 select * from finish();
 rollback;

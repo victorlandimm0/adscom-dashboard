@@ -1,5 +1,7 @@
 import { resolvePublicCode } from "@/lib/nfc/public-resolver";
 import { buildResolverResponse } from "@/lib/nfc/public-resolver-response";
+import { pixPanel, resolvePublicPix } from "@/lib/nfc/public-pix";
+import { resolvePublicWifi, wifiPanel } from "@/lib/nfc/public-wifi";
 
 // Resolver publico NFC/QR (H1): /p/{codigo}. Sem autenticacao, sem cookies, sem cache.
 // O destino vem exclusivamente da configuracao vigente autorizada; query string e ignorada.
@@ -11,7 +13,14 @@ type Context = { params: Promise<{ code: string }> };
 
 async function handle(context: Context, method: "GET" | "HEAD"): Promise<Response> {
   const { code } = await context.params;
-  return buildResolverResponse(await resolvePublicCode(code), method);
+  // O codigo so e repassado para montar as URLs das imagens da propria placa (identidade da publicacao vigente).
+  const decision = await resolvePublicCode(code);
+  // 08F.2: Pix somente da versao VIGENTE publicada da unidade da placa; falha temporaria => pagina sem o Pix.
+  // Etapa 4: a cor do menu vem CONGELADA na publicacao vigente (decision.menu.accent); nada e recalculado aqui.
+  // 08F.3: Wi-Fi idem, mas so a ESTRUTURA do painel vai no HTML (rede e senha saem pelo POST /p/{codigo}/wifi).
+  const [pix, wifi] = decision.kind === "MENU" ? await Promise.all([resolvePublicPix(code), resolvePublicWifi(code)]) : [null, null];
+  const extras = [...(pix && pix !== "ERROR" ? [pixPanel(code, pix)] : []), ...(wifi && wifi !== "ERROR" ? [wifiPanel(code, wifi)] : [])];
+  return buildResolverResponse(decision, method, code, extras);
 }
 
 export function GET(_request: Request, context: Context) {

@@ -3,6 +3,7 @@
 // Registra o comportamento OBSERVADO (40001 na transacao segurada, codigos e tempos na API, retentativas do PostgREST
 // pelos logs do PostgreSQL) e verifica que nenhum desfecho e incoerente: sem ativacao indevida, sem mistura de versoes.
 import assert from "node:assert/strict";
+import { ensureMenuPhoto, locationIdentityBase } from "./test-identity-fixture.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -72,7 +73,7 @@ export async function testNfcMenuResolverConcurrency({ users, orgA, sql, executo
     await saveMenuDraft(admin, { menuId, baseRevision: 1, content: { displayName: name, description: null, theme: "LIGHT",
       buttons: [{ position: 1, type: "WEBSITE", title: "Unico", destinationUrl: url, visible: true }] } });
     assert.equal((await publishMenu(admin, { menuId, baseDraftRevision: 2, basePublicationRevision: 0, baseScopeRevision: 0,
-      idempotencyKey: newMenuIdempotencyKey("publish") })).status, "CONFIRMED");
+      baseIdentityRevision: ensureMenuPhoto(sql, menuId), baseLocationIdentityRevision: locationIdentityBase(sql, menuId), idempotencyKey: newMenuIdempotencyKey("publish") })).status, "CONFIRMED");
     return menuId;
   };
   const state = (plateId, url) => {
@@ -160,7 +161,7 @@ export async function testNfcMenuResolverConcurrency({ users, orgA, sql, executo
     await saveMenuDraft(admin, { menuId: menu, baseRevision: 2, content: { displayName: "Versao 2", description: null, theme: "DARK",
       buttons: [{ position: 1, type: "WEBSITE", title: "Unico", destinationUrl: "https://race-08c.example.com/v2", visible: true }] } });
     const scope = Number(sql(`select scope_revision from public.nfc_menus where id='${menu}';`).trim());
-    const holder = heldTransaction(users.admin.id, `public.nfc_publish_menu('${menu}',3,1,${scope},'${newMenuIdempotencyKey("publish")}')`);
+    const holder = heldTransaction(users.admin.id, `public.nfc_publish_menu('${menu}',3,1,${scope},${ensureMenuPhoto(sql, menu)},${locationIdentityBase(sql, menu)},'${newMenuIdempotencyKey("publish")}')`);
     await waitForHolder();
     const during = await Promise.all(Array.from({ length: 6 }, () => resolve(plate.code)));
     const held = await holder;
@@ -179,7 +180,8 @@ export async function testNfcMenuResolverConcurrency({ users, orgA, sql, executo
     const plate = newPlate();
     const scope = Number(sql(`select scope_revision from public.nfc_menus where id='${menu}';`).trim());
     const r = await race(`public.nfc_configure_plate_menu('${plate.id}',0,'${menu}','${newPlateMenuIdempotencyKey()}')`,
-      () => publishMenu(admin, { menuId: menu, baseDraftRevision: 2, basePublicationRevision: 1, baseScopeRevision: scope, idempotencyKey: newMenuIdempotencyKey("publish") }));
+      () => publishMenu(admin, { menuId: menu, baseDraftRevision: 2, basePublicationRevision: 1, baseScopeRevision: scope,
+        baseIdentityRevision: ensureMenuPhoto(sql, menu), baseLocationIdentityRevision: locationIdentityBase(sql, menu), idempotencyKey: newMenuIdempotencyKey("publish") }));
     assert.equal(r.held.code, 0, r.held.stderr);
     assert.deepEqual(r.api, { status: "ABORTED", reason: "REVISION_CONFLICT" }, "F: publicacao com alcance desatualizado recusada");
     assert.ok(r.apiMs >= 1000, `F: a API esperou a trava do menu (${r.apiMs} ms)`);

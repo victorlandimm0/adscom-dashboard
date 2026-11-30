@@ -13,7 +13,15 @@ import { testAdminNfcDestinationBlocksUi } from "./test-admin-nfc-destination-bl
 import { testPublicResolverHttp } from "./test-public-resolver-http.mjs";
 import { testNfcPlateMenuUi } from "./test-nfc-plate-menu-http.mjs";
 import { testNfcMenuEditorUi } from "./test-nfc-menu-editor-http.mjs";
+import { testNfcGoogleReviewUi } from "./test-nfc-google-review-http.mjs";
+import { testNfcPixUi } from "./test-nfc-pix-http.mjs";
+import { testNfcWifiUi } from "./test-nfc-wifi-http.mjs";
+import { testNfcMenuAccentUi } from "./test-nfc-menu-accent-http.mjs";
 import { testNfcPlateMenuModeUi } from "./test-nfc-plate-menu-mode-http.mjs";
+import { testNfcMenuIdentityUi } from "./test-nfc-menu-identity-http.mjs";
+import { testNfcMenuLocationIdentityUi } from "./test-nfc-menu-location-identity-http.mjs";
+import { testPublicIdentityImageHttp } from "./test-public-identity-image-http.mjs";
+import { createClient } from "@supabase/supabase-js";
 
 const origin = "http://127.0.0.1:3106";
 const cookieName = "adscom_organization";
@@ -75,11 +83,33 @@ async function login(user) {
   return browser;
 }
 
-export async function testDashboard({ users, orgA, orgB, key, sql, executorUrl }) {
+export async function testDashboard({ users, orgA, orgB, key, sql, executorUrl, userIds, runId }) {
   assert.ok(key.startsWith("sb_publishable_"), "Dashboard exige Publishable Key local");
   // Chave da pendência NFC gerada por execução: só existe neste processo e no servidor local de teste.
   const pendingSecret = randomBytes(32).toString("base64url");
-  const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key, NFC_PENDING_COOKIE_SECRET: pendingSecret, NFC_RESOLVER_DATABASE_URL: executorUrl };
+  // Gravador de identidade (M2.0) proprio desta execucao: senha aleatoria so no ambiente do servidor de teste.
+  const writerEmail = `rls-${runId}-dashboard-writer@example.test`;
+  const writerPassword = `${randomBytes(24).toString("base64url")}aA!9`;
+  const writerClient = createClient("http://127.0.0.1:54321", key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+  const writerSignUp = await writerClient.auth.signUp({ email: writerEmail, password: writerPassword });
+  assert.equal(writerSignUp.error, null, "Criacao do gravador do dashboard falhou");
+  const writerId = writerSignUp.data.user.id;
+  userIds.push(writerId);
+  sql(`insert into nfc_private.identity_storage_writers(user_id) values ('${writerId}');`);
+  // Leitora (M3.1) propria desta execucao, distinta do gravador; credencial so no ambiente do servidor de teste.
+  const readerEmail = `rls-${runId}-dashboard-reader@example.test`;
+  const readerPassword = `${randomBytes(24).toString("base64url")}aA!9`;
+  const readerSignUp = await createClient("http://127.0.0.1:54321", key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
+    .auth.signUp({ email: readerEmail, password: readerPassword });
+  assert.equal(readerSignUp.error, null, "Criacao da leitora do dashboard falhou");
+  const readerId = readerSignUp.data.user.id;
+  userIds.push(readerId);
+  sql(`insert into nfc_private.identity_storage_readers(user_id) values ('${readerId}');`);
+  const env = { ...process.env, NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key, NFC_PENDING_COOKIE_SECRET: pendingSecret, NFC_RESOLVER_DATABASE_URL: executorUrl,
+    NFC_IDENTITY_WRITER_EMAIL: writerEmail, NFC_IDENTITY_WRITER_PASSWORD: writerPassword,
+    NFC_IDENTITY_READER_EMAIL: readerEmail, NFC_IDENTITY_READER_PASSWORD: readerPassword,
+    // 08F.2: chaveiro do Pix proprio desta execucao (aleatorio, so no ambiente do servidor de teste).
+    NFC_PIX_KEYRING: JSON.stringify({ version: 1, environment: "test", activeKeyId: "test-1", keys: [{ id: "test-1", key: randomBytes(32).toString("base64url") }] }) };
   // O build também recebe ambiente LOCAL; não sobrescreve .env.local do desenvolvedor.
   const build = spawn(process.execPath, ["node_modules/next/dist/bin/next", "build"], { env, stdio: "ignore", windowsHide: true });
   assert.equal((await once(build, "exit"))[0], 0, "Build local de teste falhou");
@@ -184,6 +214,13 @@ export async function testDashboard({ users, orgA, orgB, key, sql, executorUrl }
     await testPublicResolverHttp({ users, orgA, orgB, sql, login, origin, env, executorUrl });
     await testNfcPlateMenuUi({ users, orgA, sql, login, choose });
     await testNfcMenuEditorUi({ users, orgA, orgB, sql, session, login, formFields, choose });
+    await testNfcGoogleReviewUi({ users, orgA, sql, login, formFields, choose });
+    await testNfcPixUi({ users, orgA, orgB, sql, login, formFields, choose });
+    await testNfcWifiUi({ users, orgA, orgB, sql, login, formFields, choose });
+    await testNfcMenuAccentUi({ users, orgA, sql, login, formFields, choose });
+    await testNfcMenuIdentityUi({ users, orgA, orgB, sql, login, formFields, choose, writerClient, writerId });
+    await testNfcMenuLocationIdentityUi({ users, orgA, orgB, sql, login, choose, writerClient, writerId });
+    await testPublicIdentityImageHttp({ users, orgA, orgB, sql, origin, writerClient, writerId, readerId });
     await testNfcPlateMenuModeUi({ users, orgA, orgB, sql, login, formFields, choose });
 
     await choose(admin, orgB);

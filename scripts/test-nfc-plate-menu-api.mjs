@@ -1,6 +1,7 @@
 // Chamado apenas pelo harness local (test-rls-api.mjs): JWTs reais, PostgREST local e modulos do servidor.
 // Incremento 08B: associacao placa x menu (MENU administrativo), alcance, concorrencia e isolamento.
 import assert from "node:assert/strict";
+import { ensureMenuPhoto, locationIdentityBase } from "./test-identity-fixture.mjs";
 import { randomBytes } from "node:crypto";
 import { createMenu, newMenuIdempotencyKey, publishMenu, saveMenuDraft } from "../src/lib/nfc/menus.ts";
 import { configurePlateDirect, newIdempotencyKey } from "../src/lib/nfc/plate-configuration.ts";
@@ -21,13 +22,14 @@ export async function testNfcPlateMenu({ users, orgA, orgB, anonymous, sql }) {
     await saveMenuDraft(admin, { menuId: created.menu.id, baseRevision: 1, content: { displayName: name, description: null, theme: "LIGHT",
       buttons: [{ position: 1, type: "WEBSITE", title: "Site", destinationUrl: `https://${name.toLowerCase()}.example.com/`, visible: true }] } });
     const published = await publishMenu(admin, { menuId: created.menu.id, baseDraftRevision: 2, basePublicationRevision: 0, baseScopeRevision: 0,
-      idempotencyKey: newMenuIdempotencyKey("publish") });
+      baseIdentityRevision: ensureMenuPhoto(sql, created.menu.id), baseLocationIdentityRevision: locationIdentityBase(sql, created.menu.id), idempotencyKey: newMenuIdempotencyKey("publish") });
     assert.equal(published.status, "CONFIRMED");
     return created.menu.id;
   };
   // Publica o rascunho atual com as bases lidas AGORA (alcance lido antes de qualquer corrida).
   const publishWith = (user, menuId, base, idempotencyKey = newMenuIdempotencyKey("publish")) => publishMenu(users[user].client,
-    { menuId, baseDraftRevision: base.draft_revision, basePublicationRevision: base.publication_revision, baseScopeRevision: base.scope_revision, idempotencyKey });
+    { menuId, baseDraftRevision: base.draft_revision, basePublicationRevision: base.publication_revision, baseScopeRevision: base.scope_revision,
+      baseIdentityRevision: ensureMenuPhoto(sql, menuId), baseLocationIdentityRevision: locationIdentityBase(sql, menuId), idempotencyKey });
 
   const m1 = await publishedMenu(orgA, "MenuUm");
   const m2 = await publishedMenu(orgA, "MenuDois");

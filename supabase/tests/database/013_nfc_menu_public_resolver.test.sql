@@ -3,6 +3,34 @@ begin isolation level serializable;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select no_plan();
+-- Expectativa dos registros preexistentes, derivada do contrato (nao da visibilidade
+-- observada do papel sob teste). Nao fixa quantidades/IDs da homologacao.
+create temp table existing_resolver_menus on commit drop as
+select m.id, m.organization_id, m.current_publication_id, m.publication_revision
+from public.nfc_menus m where exists (
+  select 1 from public.nfc_plate_configurations c join public.nfc_plates p
+    on p.id=c.plate_id and p.organization_id=c.organization_id
+    and p.current_configuration_id=c.id and p.configuration_revision=c.revision
+  where c.menu_id=m.id and c.organization_id=m.organization_id and c.mode='MENU' and p.status='ACTIVE');
+create temp table existing_resolver_publications on commit drop as
+select p.id from public.nfc_menu_publications p join existing_resolver_menus m
+  on p.id=m.current_publication_id and p.organization_id=m.organization_id and p.revision=m.publication_revision;
+create temp table existing_resolver_buttons on commit drop as
+select b.* from public.nfc_menu_publication_buttons b join existing_resolver_publications p on p.id=b.publication_id where b.visible;
+
+-- M2.1: foto de perfil obrigatoria em NOVAS publicacoes. FIXTURE DE TESTE (desfeita pelo rollback deste arquivo):
+-- todo menu criado aqui recebe uma foto valida da propria empresa, para que os cenarios do 08A-08D continuem
+-- focados no que testam (base de identidade = 1). Foto obrigatoria e snapshots: 019_nfc_menu_identity_publication.
+create function pg_temp.m21_give_photo() returns trigger language plpgsql security definer set search_path = '' as $f$
+declare asset uuid := gen_random_uuid();
+begin
+  insert into public.nfc_identity_assets(id, organization_id, master_object, content_sha256, format, width, height, created_by)
+  values (asset, new.organization_id, new.organization_id::text || '/' || asset::text || '/master.webp', repeat('f', 64), 'webp', 512, 512, new.created_by);
+  update public.nfc_menus m set profile_asset_id = asset, profile_focus_x = 0.5, profile_focus_y = 0.5, profile_zoom = 1 where m.id = new.id;
+  return null;
+end $f$;
+create trigger m21_fixture_photo after insert on public.nfc_menus for each row execute function pg_temp.m21_give_photo();
+
 
 -- Usuarios: 1 CLIENTE A, 2 CLIENTE B, 3 ADMIN sem vinculo.
 insert into auth.users(id) values ('1c000000-0000-4000-8000-000000000001'), ('1c000000-0000-4000-8000-000000000002'),
@@ -74,7 +102,7 @@ select is((public.nfc_save_menu_draft((select id from mn where n='MA'),1,jsonb_b
 select is((public.nfc_save_menu_draft((select id from mn where n=k),1,jsonb_build_object('displayName','Menu '||k,'description',null,'theme','LIGHT','buttons',
   jsonb_build_array(pg_temp.button(1,'WEBSITE',k,u,true)))))->'menu'->>'draftRevision','2',k||' salvo')
   from (values ('MZ','https://z.example.com/'),('MH','https://zz.example.com/'),('MB','https://shared.example.com/x')) t(k,u);
-select is((public.nfc_publish_menu(id,2,0,0,'rsm-pub-'||n))->>'outcome','COMMITTED','Publicado '||n) from mn where n in ('MA','MZ','MH','MB') order by n;
+select is((public.nfc_publish_menu(id,2,0,0,1,0,'rsm-pub-'||n))->>'outcome','COMMITTED','Publicado '||n) from mn where n in ('MA','MZ','MH','MB') order by n;
 select is((public.nfc_configure_plate_menu(p::uuid,0,(select id from mn where n=k),'rsm-assoc-'||p))->'current'->>'mode','MENU','Associacao '||k||' '||p)
   from (values ('4c000000-0000-4000-8000-000000000001','MA'),('4c000000-0000-4000-8000-000000000002','MA'),('4c000000-0000-4000-8000-000000000005','MB'),
     ('4c000000-0000-4000-8000-000000000004','MA'),('4c000000-0000-4000-8000-000000000006','MZ'),('4c000000-0000-4000-8000-000000000007','MH')) t(p,k);
@@ -89,10 +117,12 @@ set local role nfc_resolver_executor;
 insert into res values ('r1-P1', nfc_private.resolve_plate('rsmAAAAAAAAAAAAAAAAAAQ')), ('r1-P2', nfc_private.resolve_plate('rsmBBBBBBBBBBBBBBBBBBQ')),
   ('r1-P3', nfc_private.resolve_plate('rsmCCCCCCCCCCCCCCCCCCQ')), ('r1-PB', nfc_private.resolve_plate('rsmEEEEEEEEEEEEEEEEEEQ'));
 reset role;
-select is((select v from res where n='r1-P1'),jsonb_build_object('kind','MENU','menu',jsonb_build_object('name','Menu A','description','Desc A','theme','DARK','buttons',
+select is((select v from res where n='r1-P1'),jsonb_build_object('kind','MENU','menu',jsonb_build_object('name','Menu A','description','Desc A','theme','DARK','accent',null,'buttons',
   jsonb_build_array(jsonb_build_object('type','WEBSITE','title','Site','url','https://a.example.com/1'),
     jsonb_build_object('type','SCHEDULING','title','Agenda','url','https://shared.example.com/x'),
-    jsonb_build_object('type','WEBSITE','title','Site 2','url','https://shared.example.com/x')))),'MENU: cabecalho e botoes visiveis em ordem, sem oculto');
+    jsonb_build_object('type','WEBSITE','title','Site 2','url','https://shared.example.com/x')),
+  -- M3.0: identidade EFETIVA da publicacao vigente (foto da fixture M2.1, sem capa).
+  'identity',jsonb_build_object('profile',jsonb_build_object('version','ffffffffffffffff','framing',jsonb_build_object('focusX',0.5,'focusY',0.5,'zoom',1)),'cover',null))),'MENU: cabecalho e botoes visiveis em ordem, sem oculto');
 select ok((select v::text from res where n='r1-P1') !~ '([0-9a-f]{8}-[0-9a-f]{4}-|hidden|revision|position|visible|created)','Resposta sem identificadores, ocultos, revisoes ou autoria');
 select is((select v from res where n='r1-P2'),'{"kind": "UNAVAILABLE"}'::jsonb,'Placa PREPARED em MENU indisponivel');
 select is((select v from res where n='r1-P3'),'{"kind": "REDIRECT", "url": "https://shared.example.com/x"}'::jsonb,'DIRECT preservado');
@@ -108,9 +138,10 @@ do $$ begin
   exception when others then insert into own values ('drafts', sqlstate); end;
 end $$;
 reset role;
-select is((select v from own where n='menus'),(select string_agg(id::text, ',' order by id::text) from mn where n in ('MA','MB')),'Dono do resolver ve somente menus de placas ACTIVE');
-select is((select v from own where n='pubs'),'2','Dono do resolver ve somente as 2 publicacoes vigentes desses menus');
-select is((select v from own where n='btns'),'4/true','Dono do resolver ve somente botoes visiveis (3 de MA + 1 de MB)');
+select is((select v from own where n='menus'),(select string_agg(id::text, ',' order by id::text) from
+  (select id from mn where n in ('MA','MB') union all select id from existing_resolver_menus) expected),'Dono do resolver ve exatamente menus ACTIVE da fixture e preexistentes autorizados');
+select is((select v from own where n='pubs'),(select (2+count(*))::text from existing_resolver_publications),'Dono ve as 2 publicacoes da fixture mais as preexistentes vigentes');
+select is((select v from own where n='btns'),(select (4+count(*))::text||'/true' from existing_resolver_buttons),'Dono ve exatamente os 4 botoes da fixture mais os preexistentes visiveis');
 select is((select v from own where n='drafts'),'42501','Dono do resolver nao le rascunhos');
 
 -- ===== C9 + bloqueios dinamicos =====
@@ -155,14 +186,14 @@ reset role;
 select is((select v->'menu'->>'name' || '|' || (v->'menu'->'buttons'->0->>'url') from res where n='r4-P1'),'Menu A|https://a.example.com/1','Rascunho nao publicado nunca e exposto; desbloqueio volta o botao');
 set local request.jwt.claims = '{"sub":"1c000000-0000-4000-8000-000000000003","role":"authenticated"}';
 set local role authenticated;
-select is((public.nfc_publish_menu((select id from mn where n='MA'),3,1,(select scope_revision from public.nfc_menus where id=(select id from mn where n='MA')),'rsm-pub-ma2'))->>'outcome',
+select is((public.nfc_publish_menu((select id from mn where n='MA'),3,1,(select scope_revision from public.nfc_menus where id=(select id from mn where n='MA')),1,0,'rsm-pub-ma2'))->>'outcome',
   'COMMITTED','MA v2 publicado');
 reset role;
 set local role nfc_resolver_executor;
 insert into res values ('r5-P1', nfc_private.resolve_plate('rsmAAAAAAAAAAAAAAAAAAQ')), ('r5-P4', nfc_private.resolve_plate('rsmDDDDDDDDDDDDDDDDDDQ'));
 reset role;
-select is((select v from res where n='r5-P1'),jsonb_build_object('kind','MENU','menu',jsonb_build_object('name','Menu A v2','description',null,'theme','LIGHT','buttons',
-  jsonb_build_array(jsonb_build_object('type','WEBSITE','title','Novo','url','https://a.example.com/v2')))),'Nova publicacao vigente substitui a anterior inteira');
+select is((select v from res where n='r5-P1'),jsonb_build_object('kind','MENU','menu',jsonb_build_object('name','Menu A v2','description',null,'theme','LIGHT','accent',null,'buttons',
+  jsonb_build_array(jsonb_build_object('type','WEBSITE','title','Novo','url','https://a.example.com/v2')),'identity',jsonb_build_object('profile',jsonb_build_object('version','ffffffffffffffff','framing',jsonb_build_object('focusX',0.5,'focusY',0.5,'zoom',1)),'cover',null))),'Nova publicacao vigente substitui a anterior inteira');
 select is((select v from res where n='r5-P1'),(select v from res where n='r5-P4'),'Placas que compartilham o menu servem a mesma publicacao');
 
 -- ===== C4: pre-condicoes no instante da confirmacao =====

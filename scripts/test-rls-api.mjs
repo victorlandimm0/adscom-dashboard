@@ -1,8 +1,12 @@
-// Teste de integração SOMENTE LOCAL. Não lê .env.local nem aceita URL remota.
+// Teste de integração SOMENTE LOCAL. --preserve-resolver-credentials reutiliza apenas
+// NFC_RESOLVER_DATABASE_URL de .env.local; não altera a credencial da homologação.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+import pg from "pg";
 
 const apiUrl = "http://127.0.0.1:54321";
 const container = "supabase_db_adscom-dashboard";
@@ -14,6 +18,7 @@ const userIds = [];
 const clients = [];
 let fixturesStarted = false;
 let executorPasswordSet = false;
+let stage = "preflight";
 
 function sql(statement) {
   // stdin evita colocar SQL/identidades na linha de comando do processo.
@@ -39,6 +44,26 @@ function forbidden(result) {
 function passed(label) { console.log(`PASS ${label}`); }
 
 try {
+  let executorUrl;
+  if (process.argv.includes("--preserve-resolver-credentials")) {
+    stage = "resolver-existing-config";
+    executorUrl = parseEnv(readFileSync(".env.local", "utf8")).NFC_RESOLVER_DATABASE_URL;
+    assert.ok(executorUrl, "Conexão local existente do executor obrigatória");
+    let url;
+    try { url = new URL(executorUrl); } catch { throw new Error("Conexão local inválida"); }
+    assert.ok(url.protocol === "postgresql:" && url.hostname === "127.0.0.1" && url.port === "54322"
+      && url.pathname === "/postgres" && url.username === "nfc_resolver_executor" && url.password && !url.search,
+    "Executor deve usar exclusivamente o banco e o papel locais esperados");
+    const probe = new pg.Client({ connectionString: executorUrl, connectionTimeoutMillis: 5000 });
+    stage = "resolver-existing-connection";
+    try {
+      await probe.connect();
+      const result = await probe.query("select current_user as actor, current_database() as db");
+      assert.ok(result.rows[0].actor === "nfc_resolver_executor" && result.rows[0].db === "postgres", "Executor inesperado");
+    } catch { throw new Error("Não foi possível validar a conexão existente do executor local"); }
+    finally { await probe.end(); }
+  }
+  stage = "local-services";
   execFileSync("docker", ["version"], { stdio: "pipe" });
   const context = JSON.parse(execFileSync("docker", ["context", "inspect"], { encoding: "utf8", stdio: "pipe" }));
   assert.match(context[0].Endpoints.docker.Host, /^(npipe|unix):/, "Docker precisa ser local");
@@ -55,7 +80,12 @@ try {
   const anonymous = newClient();
   // Garante que as migrations existem ANTES de criar usuários.
   sql("select count(*) from public.organizations; select count(*) from public.user_global_roles; select count(*) from public.locations; select count(*) from public.digital_channels; select count(*) from public.nfc_plates; select count(*) from public.nfc_plate_configurations; select count(*) from public.nfc_plate_status_transitions; select count(*) from public.nfc_security_blocks; select count(*) from public.nfc_menus;");
+  // Nunca sobrescrever uma credencial ja existente, mesmo se a opcao de preservacao for esquecida.
+  stage = "resolver-credential-preservation";
+  if (!executorUrl) assert.equal(sql("select rolpassword is not null from pg_authid where rolname='nfc_resolver_executor';").trim(), "f",
+    "Credencial existente: utilize --preserve-resolver-credentials");
   fixturesStarted = true;
+  stage = "fixtures-and-regression";
   const users = {};
   for (const name of ["a", "b", "multi", "none", "admin", "admin2"]) {
     const client = newClient();
@@ -77,13 +107,15 @@ try {
     commit;`);
   // Resolver público: senha TEMPORÁRIA do executor, gerada por execução, somente no Supabase local
   // (nunca versionada); removida no finally (PASSWORD NULL volta a impedir o login).
-  const executorPassword = randomBytes(24).toString("base64url");
-  sql(`alter role nfc_resolver_executor password '${executorPassword}';`);
-  executorPasswordSet = true;
-  const executorUrl = `postgresql://nfc_resolver_executor:${executorPassword}@127.0.0.1:54322/postgres`;
+  if (!executorUrl) {
+    const executorPassword = randomBytes(24).toString("base64url");
+    sql(`alter role nfc_resolver_executor password '${executorPassword}';`);
+    executorPasswordSet = true;
+    executorUrl = `postgresql://nfc_resolver_executor:${executorPassword}@127.0.0.1:54322/postgres`;
+  }
   if (process.argv.includes("--dashboard")) {
     const { testDashboard } = await import("./test-dashboard-http.mjs");
-    await testDashboard({ users, orgA, orgB, key, sql, executorUrl });
+    await testDashboard({ users, orgA, orgB, key, sql, executorUrl, userIds, runId });
   }
   const a = users.a.client;
   const admin = users.admin.client;
@@ -118,7 +150,19 @@ try {
   await testNfcMenuResolverConcurrency({ users, orgA, sql, executorUrl });
   // Editor do Menu Digital (08D.1): leituras com JWT real e equivalencia com a regra de publicacao.
   const { testNfcMenuEditorReads } = await import("./test-nfc-menu-editor-api.mjs");
-  await testNfcMenuEditorReads({ users, orgA, anonymous });
+  await testNfcMenuEditorReads({ users, orgA, anonymous, sql });
+  // Identidade por unidade (M2.2): snapshot so das substituicoes efetivas, agregado confirmado, isolamento pela API.
+  const { testNfcLocationIdentityApi } = await import("./test-nfc-location-identity-api.mjs");
+  await testNfcLocationIdentityApi({ users, orgA, anonymous, sql });
+  // M3.0: identidade leitora (API real do Storage) e resolvedor com identidade publicada (conexao real do executor).
+  const { testNfcIdentityReader } = await import("./test-nfc-identity-reader-api.mjs");
+  await testNfcIdentityReader({ users, orgA, orgB, key, sql, userIds, runId, executorUrl });
+  // Identidade do menu (M1.6): gravador tecnico restrito, registro com prova pelo Storage, concorrencia e orfaos.
+  const { testNfcIdentityWriter } = await import("./test-nfc-identity-writer-api.mjs");
+  await testNfcIdentityWriter({ users, orgA, orgB, key, sql, userIds, runId });
+  // Upload de identidade (M1.7): processamento real, gravador, registro com vinculo ao conteudo e compensacao.
+  const { testNfcIdentityUpload } = await import("./test-nfc-identity-upload-api.mjs");
+  await testNfcIdentityUpload({ users, orgA, orgB, key, sql, userIds, runId });
   const { configurePlateMenu } = await import("../src/lib/nfc/plate-menu-configuration.ts");
   const reassociate = (user) => configurePlateMenu(users[user].client, { plateId: menuPlate.plateId, baseRevision: menuPlate.revision,
     menuId: menuPlate.menuId, idempotencyKey: `plate-menu-revoked-${user}-${runId}` });
@@ -215,8 +259,12 @@ try {
   assert.deepEqual(success(await admin.from("nfc_menus").select("id").in("organization_id", [orgA, orgB])), []);
   assert.equal((await admin.auth.getSession()).data.session.access_token, adminTokenBefore);
   passed("Revogação de administrador sem renovar sessão");
-} catch {
+} catch (error) {
   // Não imprimir erros SDK/CLI completos: podem conter chaves ou sessões.
+  console.error(`FAIL stage=${stage}; fixturesStarted=${fixturesStarted}`);
+  // Somente nomes de scripts locais e linha/coluna; nunca mensagem, expected/actual ou stack bruta.
+  const frames = String(error?.stack ?? "").match(/test-[a-z0-9-]+\.mjs:\d+:\d+/g) ?? [];
+  console.error(`FAIL locations=${[...new Set(frames)].join(",") || "unavailable"}; assertion=${error instanceof assert.AssertionError}`);
   console.error("FAIL: teste local não concluído. Verifique Docker local, npm run db:start, migrations e Auth local. Cenários sem PASS continuam pendentes.");
   process.exitCode = 1;
 } finally {
@@ -246,10 +294,17 @@ try {
         alter table public.nfc_menu_publications disable trigger nfc_menu_publications_immutable;
         alter table public.nfc_menu_publication_buttons disable trigger nfc_menu_publication_buttons_immutable;
         update public.nfc_menus set current_publication_id = null, publication_revision = 0 where organization_id in (${organizations});
+        alter table public.nfc_menu_publication_location_identities disable trigger nfc_menu_publication_location_identities_immutable;
+        delete from public.nfc_menu_publication_location_identities where organization_id in (${organizations});
+        alter table public.nfc_menu_publication_location_identities enable trigger nfc_menu_publication_location_identities_immutable;
+        alter table public.nfc_menu_location_identities disable trigger nfc_menu_location_identities_guard;
+        delete from public.nfc_menu_location_identities where organization_id in (${organizations});
+        alter table public.nfc_menu_location_identities enable trigger nfc_menu_location_identities_guard;
         delete from public.nfc_menu_publication_buttons where organization_id in (${organizations});
         delete from public.nfc_menu_publications where organization_id in (${organizations});
         delete from public.nfc_menu_draft_buttons where organization_id in (${organizations});
         delete from public.nfc_menus where organization_id in (${organizations});
+        delete from public.nfc_identity_assets where organization_id in (${organizations});
         alter table public.nfc_menu_publication_buttons enable trigger nfc_menu_publication_buttons_immutable;
         alter table public.nfc_menu_publications enable trigger nfc_menu_publications_immutable;
         alter table public.nfc_menus enable trigger nfc_menus_guard;
@@ -262,6 +317,9 @@ try {
         commit;`);
       assert.equal(sql(`select
         (select count(*) from public.nfc_menus where organization_id in (${organizations})) +
+        (select count(*) from public.nfc_menu_publication_location_identities where organization_id in (${organizations})) +
+        (select count(*) from public.nfc_menu_location_identities where organization_id in (${organizations})) +
+        (select count(*) from public.nfc_identity_assets where organization_id in (${organizations})) +
         (select count(*) from public.nfc_menu_draft_buttons where organization_id in (${organizations})) +
         (select count(*) from public.nfc_menu_publications where organization_id in (${organizations})) +
         (select count(*) from public.nfc_menu_publication_buttons where organization_id in (${organizations})) +

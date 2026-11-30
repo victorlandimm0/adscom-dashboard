@@ -1,12 +1,14 @@
 // Somente fixtures do harness local (08B/08C). Telas com placas em modo MENU, pagina publica real em /p/{codigo}
 // (somente a publicacao vigente, bloqueios revalidados a cada acesso) e impacto de bloqueios na tela do ADMIN (C9).
 import assert from "node:assert/strict";
+import { ensureMenuPhoto, locationIdentityBase } from "./test-identity-fixture.mjs";
 import { randomBytes } from "node:crypto";
 import { createMenu, newMenuIdempotencyKey, publishMenu, saveMenuDraft } from "../src/lib/nfc/menus.ts";
 import { configurePlateMenu, newPlateMenuIdempotencyKey } from "../src/lib/nfc/plate-menu-configuration.ts";
 import { activatePlate, newActivationKey } from "../src/lib/nfc/plate-lifecycle.ts";
 import { blockDestination, newDestinationBlockKey, newDestinationUnblockKey, unblockDestination } from "../src/lib/nfc/plate-blocks.ts";
-import { menuCsp, unavailableBody } from "../src/lib/nfc/public-resolver-response.ts";
+import { createHash } from "node:crypto";
+import { unavailableBody } from "../src/lib/nfc/public-resolver-response.ts";
 
 const origin = "http://127.0.0.1:3106";
 const reason = "Golpe reportado no destino";
@@ -24,14 +26,16 @@ export async function testNfcPlateMenuUi({ users, orgA, sql, login, choose }) {
     const menu = success(await admin.from("nfc_menus").select("draft_revision, publication_revision, scope_revision").eq("id", menuId).single());
     assert.equal((await saveMenuDraft(admin, { menuId, baseRevision: menu.draft_revision, content: { displayName, description: "Cardápio e reservas", theme, buttons } })).status, "CONFIRMED");
     const published = await publishMenu(admin, { menuId, baseDraftRevision: menu.draft_revision + 1, basePublicationRevision: menu.publication_revision,
-      baseScopeRevision: menu.scope_revision, idempotencyKey: newMenuIdempotencyKey("publish") });
+      baseScopeRevision: menu.scope_revision, baseIdentityRevision: ensureMenuPhoto(sql, menuId), baseLocationIdentityRevision: locationIdentityBase(sql, menuId), idempotencyKey: newMenuIdempotencyKey("publish") });
     assert.equal(published.status, "CONFIRMED", JSON.stringify(published));
   };
   const success = (result) => { assert.equal(result.error?.code ?? null, null); return result.data; };
   const fetchPublic = (code, method = "GET") => fetch(`${origin}/p/${code}`, { method, redirect: "manual", headers: { "Accept-Encoding": "identity" } });
   // GET e HEAD: mesmos cabecalhos, exceto os de transferencia/conexao controlados pelo framework (como no resolver DIRECT).
   const framing = new Set(["content-length", "transfer-encoding", "date", "connection", "keep-alive"]);
-  const comparable = (response) => [...response.headers].filter(([name]) => !framing.has(name)).sort(([a], [b]) => a.localeCompare(b));
+  // Etapa 3 ("Chegada"): o nonce do script proprio na CSP muda a cada resposta; o resto da politica e identico.
+  const comparable = (response) => [...response.headers].filter(([name]) => !framing.has(name))
+    .map(([name, value]) => [name, value.replace(/'nonce-[A-Za-z0-9+/=]+'/g, "'nonce-N'")]).sort(([a], [b]) => a.localeCompare(b));
   const expectSameHeaders = async (code, status, label) => {
     const [get, head] = [await fetchPublic(code), await fetchPublic(code, "HEAD")];
     assert.equal(get.status, status, label); assert.equal(head.status, status, label);
@@ -82,15 +86,18 @@ export async function testNfcPlateMenuUi({ users, orgA, sql, login, choose }) {
     const html = await page.text();
     assert.equal(page.status, 200);
     for (const [name, value] of [["cache-control", "no-store"], ["referrer-policy", "no-referrer"], ["x-robots-tag", "noindex, nofollow"],
-      ["x-content-type-options", "nosniff"], ["content-type", "text/html; charset=utf-8"], ["content-security-policy", menuCsp]]) {
+      ["x-content-type-options", "nosniff"], ["content-type", "text/html; charset=utf-8"]]) {
       assert.equal(page.headers.get(name), value, name);
     }
     assert.equal(page.headers.get("set-cookie"), null); assert.equal(page.headers.get("location"), null);
-    assert.ok(html.includes(`<h1>${menuName}</h1>`) && html.includes("Powered by ADSCOM") && html.includes('<body class="light">'));
+    // M3.2: CSP da propria resposta (hash de cada bloco <style> servido), imagens e fontes so da propria origem.
+    const styleHashes = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => `'sha256-${createHash("sha256").update(m[1], "utf8").digest("base64")}'`).join(" ");
+    assert.equal(page.headers.get("content-security-policy"), `default-src 'none'; style-src ${styleHashes}; img-src 'self'; font-src 'self'; script-src 'nonce-${html.match(/nonce="([^"]+)"/)[1]}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
+    assert.ok(html.includes(`<h1>${menuName}</h1>`) && html.includes("Powered by <b>ADSCOM</b>") && html.includes('<body class="light">'));
     assert.ok(html.includes('href="https://ui-menu.example.com/"') && html.includes('href="https://ui-agenda.example.com/"'));
     assert.ok(!html.includes("ui-oculto") && !html.includes("Oculto"), "botao oculto nunca enviado");
-    assert.ok(!html.includes(menuId) && !html.includes(prepared) && !html.includes(users.admin.id) && !html.includes(plateCodes[0]), "sem identificadores");
-    assert.ok(!/<script/i.test(html), "sem JavaScript");
+    assert.ok(!html.includes(menuId) && !html.includes(prepared) && !html.includes(users.admin.id) && !html.replaceAll(`/p/${plateCodes[0]}/imagem/`, "").includes(plateCodes[0]), "sem identificadores (o codigo so nas URLs das imagens da propria placa)");
+    assert.ok(!/<script/i.test(html.replace(/<script src="\/menu\/extras\.[0-9a-f]{12}\.js" integrity="sha384-[A-Za-z0-9+\/=]+" nonce="[A-Za-z0-9+\/=]+" defer><\/script>/g, "")), "somente o script proprio (nonce + integridade)");
     await expectSameHeaders(plateCodes[0], 200, "menu 200");
     assert.equal((await fetch(`${origin}/p/${plateCodes[0]}?menu=${menuId}&preview=true`, { redirect: "manual" })).status, 200, "query ignorada");
     assert.equal((await fetchPublic(plateCodes[1])).status, 404, "placa INACTIVE em MENU nao e publica");

@@ -1,6 +1,7 @@
 // Chamado apenas pelo harness local (test-rls-api.mjs): JWTs reais do Auth local, PostgREST local e os
 // proprios modulos de servidor. Incremento 08A: menus, rascunhos e publicacoes. Sem env ou credenciais proprias.
 import assert from "node:assert/strict";
+import { ensureMenuPhoto, locationIdentityBase } from "./test-identity-fixture.mjs";
 import { isMenuText, menuTextLength } from "../src/lib/nfc/menu-text.ts";
 import { createMenu, newMenuIdempotencyKey, publishMenu, saveMenuDraft } from "../src/lib/nfc/menus.ts";
 
@@ -70,7 +71,8 @@ export async function testNfcMenus({ users, orgA, orgB, anonymous, sql }) {
   const save = (user, menuId, baseRevision, content) => saveMenuDraft(users[user].client, { menuId, baseRevision, content });
   // Sem placas associadas neste teste: alcance 0 (o alcance e testado em test-nfc-plate-menu-api.mjs, 08B).
   const publish = (user, menuId, baseDraftRevision, basePublicationRevision, idempotencyKey = newMenuIdempotencyKey("publish"),
-    baseScopeRevision = 0) => publishMenu(users[user].client, { menuId, baseDraftRevision, basePublicationRevision, baseScopeRevision, idempotencyKey });
+    baseScopeRevision = 0) => publishMenu(users[user].client, { menuId, baseDraftRevision, basePublicationRevision, baseScopeRevision,
+    baseIdentityRevision: ensureMenuPhoto(sql, menuId), baseLocationIdentityRevision: locationIdentityBase(sql, menuId), idempotencyKey });
 
   const equivalence = assertUnicodeEquivalence(sql);
   console.log(`PASS menus: regra de texto equivalente TS x PostgreSQL em ${equivalence.total} textos (${equivalence.accepted} aceitos): veredito, pontos de codigo e NFC`);
@@ -86,17 +88,17 @@ export async function testNfcMenus({ users, orgA, orgB, anonymous, sql }) {
   const menuB = (await createMenu(users.b.client, { organizationId: orgB, idempotencyKey: newMenuIdempotencyKey("create") })).menu;
   console.log("PASS menus: criacao idempotente (3 pedidos simultaneos, 1 commit), CLIENTE B negado em A");
 
-  // Rascunho incompleto (D3), validacao no banco contornando o modulo, Google indisponivel (M3).
+  // Rascunho incompleto (D3), validacao no banco contornando o modulo; WhatsApp ainda indisponivel (Google liberado no 08F.1).
   const incomplete = await save("a", menuA.id, 1, draft([website(4, null, false, null)], null));
   assert.equal(incomplete.status, "CONFIRMED"); assert.equal(incomplete.menu.draftRevision, 2);
   const raw = (content) => users.a.client.rpc("nfc_save_menu_draft", { menu_id: menuA.id, base_revision: 2, content });
-  for (const content of [draft([{ position: 1, type: "GOOGLE_REVIEW", title: null, destinationUrl: null, visible: false }]),
+  for (const content of [draft([{ position: 1, type: "WHATSAPP", title: null, destinationUrl: null, visible: false }]),
     draft([website(1, "https://loja.example.com/")], `Cafe${cp(0x301)}`), draft([website(1, "https://loja.example.com/")], `Loja${cp(0x202e)}`),
     draft([website(1, "http://loja.example.com/")]), draft(Array.from({ length: 11 }, (_, i) => website((i % 10) + 1, null, false)))]) {
     assert.equal((await raw(content)).error?.code, "22023", JSON.stringify(content).slice(0, 80));
   }
   assert.deepEqual(await publish("a", menuA.id, 2, 0), { status: "ABORTED", reason: "NOT_PUBLISHABLE" });
-  console.log("PASS menus: rascunho incompleto aceito; Google, NFD, bidi, http e 11 botoes recusados pelo banco; incompleto nao publica");
+  console.log("PASS menus: rascunho incompleto aceito; WhatsApp (indisponivel), NFD, bidi, http e 11 botoes recusados pelo banco; incompleto nao publica");
 
   // Concorrencia real: salvamentos simultaneos de dez botoes sobre a mesma base (um vence).
   const ten = (tag) => draft(Array.from({ length: 10 }, (_, i) => website(i + 1, `https://${tag}.example.com/${i + 1}`, i < 2)));
@@ -128,7 +130,7 @@ export async function testNfcMenus({ users, orgA, orgB, anonymous, sql }) {
   const lostKey = newMenuIdempotencyKey("publish");
   const controller = new AbortController();
   const lost = await publishMenu({ rpc: (fn, args) => { const p = admin.rpc(fn, args).abortSignal(controller.signal); controller.abort(); return p; } },
-    { menuId: menuA.id, baseDraftRevision: 4, basePublicationRevision: 1, baseScopeRevision: 0, idempotencyKey: lostKey });
+    { menuId: menuA.id, baseDraftRevision: 4, basePublicationRevision: 1, baseScopeRevision: 0, baseIdentityRevision: ensureMenuPhoto(sql, menuA.id), baseLocationIdentityRevision: locationIdentityBase(sql, menuA.id), idempotencyKey: lostKey });
   assert.ok(lost.status === "UNKNOWN" || lost.status === "CONFIRMED", JSON.stringify(lost));
   const reconciled = await publish("admin", menuA.id, 4, 1, lostKey);
   assert.equal(reconciled.status, "CONFIRMED"); assert.equal(reconciled.menu.publicationRevision, 2);
@@ -198,7 +200,7 @@ export async function testNfcMenus({ users, orgA, orgB, anonymous, sql }) {
   }
   assert.deepEqual(await save("b", menuA.id, s6.menu.draftRevision, draft([])), { status: "ABORTED", reason: "FORBIDDEN" });
   assert.deepEqual(await publish("none", menuA.id, s6.menu.draftRevision, 3), { status: "ABORTED", reason: "FORBIDDEN" });
-  denied(await anonymous.rpc("nfc_publish_menu", { menu_id: menuA.id, base_draft_revision: 1, base_publication_revision: 0, base_scope_revision: 0, idempotency_key: "anon-1" }));
+  denied(await anonymous.rpc("nfc_publish_menu", { menu_id: menuA.id, base_draft_revision: 1, base_publication_revision: 0, base_scope_revision: 0, base_identity_revision: 1, base_location_identity_revision: 0, idempotency_key: "anon-1" }));
   console.log("PASS menus: sem INSERT/UPDATE/DELETE/ponteiro pela API (CLIENTE e ADMIN); leitura A/B/sem vinculo/anonimo isolada");
   // Revisao ATUAL: a revogacao posterior deve negar por autorizacao, nao por base desatualizada.
   const latest = success(await admin.from("nfc_menus").select("draft_revision").eq("id", menuA.id).single());
