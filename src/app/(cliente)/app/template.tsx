@@ -10,12 +10,12 @@ import { logout } from "./actions";
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase() ?? "").join("") || "?";
 // Popover nativo (<details>) do menu da conta no desktop: funciona sem JavaScript e com teclado.
-const popover = "absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-card border border-graphite-200 bg-white p-2 text-ink shadow-overlay";
+const popover = "absolute right-0 z-40 mt-2 w-80 origin-top-right motion-safe:animate-pop max-w-[calc(100vw-2rem)] rounded-card border border-graphite-200 bg-white p-2 text-ink shadow-overlay";
 const summaryClass = cx(focusRing, "flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full py-1 pr-2.5 pl-1 transition-colors duration-150 hover:bg-graphite-100 group-open:bg-graphite-100 [&::-webkit-details-marker]:hidden");
-const menuLink = cx(focusRing, "flex min-h-11 items-center gap-2.5 rounded-field px-3 text-aux font-semibold text-graphite-700 hover:bg-graphite-100 hover:text-ink");
+const menuLink = cx(focusRing, "flex min-h-11 items-center gap-2.5 rounded-field px-3 text-aux font-semibold text-graphite-700 transition-colors duration-150 hover:bg-graphite-100 hover:text-ink");
 
 // O template renova o cabeçalho/contexto também nas navegações entre módulos.
-// V11: uma linha só em qualquer largura. Links na barra a partir de 1280 px; abaixo disso, menu em diálogo.
+// V11: uma linha só em qualquer largura. Ecossistema (Etapa 1): espaços na barra a partir de 1280 px; abaixo disso, folha.
 export default async function AppTemplate({ children }: { children: React.ReactNode }) {
   const { user, isAdmin, loadFailed, organizations, currentOrganization, invalidSelection } = await getOrganizationContext();
   const canSwitch = !loadFailed && organizations.length > 1;
@@ -31,8 +31,12 @@ export default async function AppTemplate({ children }: { children: React.ReactN
       <p className="mt-0.5 text-aux break-words text-graphite-700">{email}</p>
     </div>
   );
+  // Configurações ficam no menu da conta (Ecossistema, Etapa 1): é onde se procura configuração.
   const commercialLink = (
-    <Link href="/" className={menuLink}><Icon name="nfc" className="size-[1.0625rem] text-graphite-600" />Página do ADSCOM NFC</Link>
+    <>
+      <Link href="/app/configuracoes" prefetch={false} className={menuLink}><Icon name="settings" className="size-[1.0625rem] text-graphite-600" />Configurações</Link>
+      <Link href="/" className={menuLink}><Icon name="nfc" className="size-[1.0625rem] text-graphite-600" />Página do ADSCOM NFC</Link>
+    </>
   );
 
   return (

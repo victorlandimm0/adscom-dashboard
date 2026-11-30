@@ -102,6 +102,78 @@ Direção A, "Lista operacional", para `/app/nfc`. Mudou a apresentação e a fo
 - **Testes:** `scripts/test-nfc-plate-page-http.mjs`, dentro de `test:dashboard`, cobre o painel inicial, o estado depois de erros, as permissões e o bloco do ADMIN. Fixtures com prefixo "V12P" são limpas em `finally`, com a conferência de que os dados fora das empresas de teste ficam intactos. Validação final: `test:dashboard` 177 PASS e 105 testes unitários.
 - **Marcação usada pelos testes, além dos `data-testid` já existentes da página:** os rádios `name="destination-mode"` com `value="menu"` ou `value="direct"` e o atributo `checked` no rádio inicial, os dois painéis no HTML, a legenda "Como a placa abre", o texto `>Link direto<` no destino publicado, e `aria-invalid="true"` no campo depois de um link inválido.
 
+### Editor do Menu Digital — V12, incremento 3 (mockup homologado em 18/11/2026; 3.1 implementado e aguardando homologação)
+
+**Status:** o mockup tem homologação **visual**. Cada subincremento (3.1 a 3.4) depende de autorização própria; só o 3.1 foi autorizado e implementado. O mockup é um HTML independente, mantido fora do repositório nas notas da sessão, com capturas de referência em 1440 e 375 px.
+
+**Histórico de decisões:**
+1. Auditoria do editor atual: os problemas que valem para o editor são os itens 3, 4, 5 e 9 da auditoria da V12 (alvos de 40 px, ação de publicar em azul, rótulo em caixa alta e prévia no fim da tela no celular).
+2. Direção A, "Bancada com prévia viva": editor à esquerda e prévia à direita. As direções B (edição sobre a prévia) e C (etapas) foram descartadas.
+3. Acabamento D2, "folha única": uma superfície com seções separadas por linha fina, como o cartão único da página da placa. O D3 (cartões separados) foi descartado.
+4. Três refinamentos aprovados:
+   - abaixo da prévia, um único bloco com a situação e "Para publicar";
+   - linha recolhida sem número, com o ícone do tipo como sinal principal e subir/descer discretos, mantendo 44 px e os nomes acessíveis;
+   - identidade sem a legenda estreita; a explicação da inicial foi para a ajuda do nome.
+5. Identidade antes de Botões no desktop e no celular.
+
+**O que o mockup homologado define:**
+- Estados com o vocabulário da V11 ("Publicado", "Alterações pendentes", "Nunca publicado") e mais "Alterações não salvas".
+- A ação principal muda conforme o estado: "Salvar rascunho" ou "Revisar e publicar".
+- Botões em linhas recolhíveis, com tipo, título, endereço, visibilidade, ordem e remoção dentro da linha aberta.
+- No celular, barra fixa com Prévia e Salvar.
+- A prévia é fiel à página pública **atual**.
+
+**Fora do escopo:**
+- tipos de botão além de Site, Agendamento e Cardápio (08F);
+- logo própria (08E);
+- mudança visual de `/p/{codigo}`;
+- Pix Inteligente e Wi-Fi Inteligente. Eles são extras opcionais por unidade, fora das 10 vagas, com posicionamento ainda pendente. A folha empilha seções independentes, então eles poderão entrar como seção própria sem alterar a lista de botões.
+
+**Propostas do mockup que ainda dependem de decisão:**
+- prévia em tempo real (3.2);
+- desfazer ao remover e anúncio da nova posição ao reordenar (3.3);
+- comparação visual na revisão (3.4);
+- foco no primeiro erro e aviso ao sair com alterações não salvas (3.1; implementados, ver abaixo).
+
+#### Incremento 3.1 — estrutura e hierarquia (implementado em 19/11/2026; aguarda homologação, sem commit)
+
+Somente apresentação e comportamento no navegador. Banco, migrations, Server Actions, salvamento (`base_revision`), publicação e `/p/{codigo}` ficaram inalterados.
+
+- **Arquivos:**
+  - `menu-editor.tsx`, reescrito em folha única: Identidade, depois Botões, depois o bloco único de situação abaixo da prévia;
+  - `page.tsx`, que agora só monta os dados;
+  - `src/lib/nfc/menu-editor-ui.ts`, novo, com selos, ids dos campos, primeiro erro, contadores e filtro de navegação interna;
+  - ícones novos em `icons.tsx`;
+  - `scroll-padding-bottom` para a barra fixa do celular em `globals.css`.
+- **Contadores:** `fieldCounter` usa as mesmas funções do servidor (`prepareMenuText`, `menuTextLength`, `isMenuText`), com NFC, pontos de código e remoção das pontas. `tests/nfc-menu-editor-ui.test.mjs` compara o resultado com `parseEditorPayload` em amostras de Unicode e espaços.
+- **Prévia:** continua mostrando só o rascunho salvo. Com alterações não salvas, o bloco de situação mostra apenas o aviso "Suas alterações não salvas ainda não aparecem aqui. Salve para atualizar."; sem elas, a frase geral do bloco é "Alterações ainda não salvas não aparecem aqui.".
+- **D3, erros:** com JavaScript, o foco vai para o primeiro campo inválido e a linha do botão abre. Sem JavaScript, o servidor devolve o resumo `#editor-errors` com links para os campos, `aria-invalid`, a linha aberta e o texto digitado preservado.
+- **D4, aviso ao sair:** o que é protegido e o que não é foi medido no Chrome.
+
+  | Forma de navegação | Comportamento |
+  | --- | --- |
+  | Links internos (menu, abas, "Voltar para os menus") | Abrem o diálogo "Sair sem salvar?", com o foco em "Continuar editando" |
+  | Troca de empresa e Sair (formulários fora do editor) | Abrem o diálogo; a empresa não muda |
+  | Recarregar, fechar a aba, digitar outro endereço | Aviso nativo do navegador (`beforeunload`) |
+  | Voltar para uma página carregada por completo | Aviso nativo do navegador (`beforeunload`) |
+  | Voltar para uma entrada criada por navegação interna do Next | **Sai sem aviso.** É uma limitação aceita, porque proteger esse caso exigiria manipular o histórico |
+  | Navegação programática de outros componentes (`router.push`) | Não é interceptada; hoje nenhuma acontece nesta tela |
+  | Salvar, links com `data-editor-guard="skip"` e Ctrl/Cmd+clique | Não perguntam |
+
+- **Sem JavaScript (D6):** é a limitação que já existia. O campo `content` sai do servidor com o estado inicial, então edições sem JavaScript não são enviadas. O 3.1 não piora isso.
+- **Testes:**
+  - `scripts/test-nfc-menu-editor-ui-http.mjs`, dentro de `test:dashboard`, com fixtures "V12E" limpas em `finally`;
+  - os testes do editor 08D.1 continuam passando sem mudança.
+- **Auditoria no navegador:** feita em 375, 768, 1024, 1280, 1440 e 1536 px. Não houve rolagem lateral, alvo menor que 44 px nem texto com contraste abaixo de AA, e a ordem Identidade → Botões se manteve. Teclado: as setas trocam o tema e o tipo, e o foco fica visível.
+- **Divergências do mockup:**
+  - "Salvar rascunho" fica habilitado mesmo sem alterações;
+  - as abas Placas/Menus continuam na tela;
+  - o `h1` mostra o nome **salvo**;
+  - a hora do último salvamento não aparece;
+  - no celular, "Revisar" fica dentro do bloco de situação;
+  - nome vazio não é erro no rascunho, só impede publicar;
+  - no celular, o rótulo "Site / Link" quebra em duas linhas no seletor de tipo.
+
 ## 5. Página comercial `/`
 
 Pública, sem autenticação. `src/app/page.tsx` lê a sessão apenas para trocar o rótulo "Entrar" (`/login`) por "Ir para o painel" (`/app`); falha de leitura é tratada como visitante. `/login` e `/app` continuam com suas próprias verificações.
@@ -141,7 +213,8 @@ Nunca usar prefixo `NEXT_PUBLIC_`, nem versionar valores reais. Ambas estão em 
 - Teste em iPhone real da trava de rolagem do menu mobile (validada apenas no Chrome).
 - Medidas e preço da placa ainda "A definir".
 - Remover a conta e a empresa de demonstração usadas na homologação do Supabase local (Etapa D, ainda não autorizada).
-- Integração na `main`: V11 e V12 (incrementos 1 e 2), homologadas, estão só no worktree, sem commit.
+- Integração na `main`: V11 e V12 (incrementos 1 e 2), homologadas, estão commitadas na branch `visual/identidade-guia` (94863da a c1d8151), ainda fora da `main` e sem push.
+- Editor do Menu Digital (V12, incremento 3): mockup homologado. O 3.1 está implementado e aguarda homologação, sem commit. Os subincrementos 3.2 a 3.4 aguardam autorização.
 - Página da placa: a nota pública do menu ("destinos bloqueados são omitidos a cada acesso") continua visível ao CLIENTE em placa com menu. O texto é exigido por um teste existente; revisar o vocabulário exige decidir antes.
 
 ### Refinamentos visuais futuros da lista de placas (não implementados)

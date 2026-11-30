@@ -5,7 +5,7 @@ import { cx, focusRing } from "./cx";
 export type ButtonVariant = "primary" | "secondary" | "accent" | "ghost" | "danger" | "inverse" | "inverse-outline";
 export type ButtonSize = "sm" | "md" | "lg";
 
-const base = "inline-flex items-center justify-center gap-2 rounded-full font-body font-semibold whitespace-nowrap transition-colors duration-150 ease-out-soft disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-wait";
+const base = "inline-flex items-center justify-center gap-2 rounded-full font-body font-semibold whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 ease-out-soft active:scale-[0.98] disabled:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-wait";
 const variants: Record<ButtonVariant, string> = {
   // Ação principal: preto. Uma por área.
   primary: "bg-ink text-paper hover:bg-graphite-900",

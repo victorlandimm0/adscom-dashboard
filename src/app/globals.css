@@ -57,6 +57,12 @@
   --color-graphite-700: #3b3d43;
   --color-graphite-900: #14161c;
 
+  /* Estrelas de avaliação (trazidas do main, 26/11/2026): dourado SOMENTE em estrelas de nota.
+     Sobre fundo claro o dourado leva contorno star-edge; sobre o preto usa star-bright. */
+  --color-star: #f2a900;
+  --color-star-edge: #a86f00;
+  --color-star-bright: #f5b301;
+
   /* Estados: usados somente com significado (nunca decorativos). */
   --color-success-50: #ecf8f0;
   --color-success-700: #17663a;
@@ -85,6 +91,53 @@
     55% { opacity: 1; transform: scale(1.06); }
     100% { opacity: 1; transform: scale(1); }
   }
+
+  /* Ecossistema, Etapa 1 (27/11/2026): menus que abrem a partir da origem, folha do celular e carregamento de link. */
+  --animate-pop: pop 160ms var(--ease-out-soft) both;
+  --animate-sheet-up: sheet-up 320ms var(--ease-out-soft) both;
+  --animate-fade-in: fade-in 200ms var(--ease-out-soft) both;
+  --animate-link-pending: link-pending 900ms ease-in-out infinite;
+  /* Etapa 3: barras crescem UMA vez ao entrar (gráficos de Métricas). */
+  --animate-grow-y: grow-y 600ms var(--ease-out-soft) both;
+  --animate-grow-x: grow-x 700ms var(--ease-out-soft) both;
+  /* Refinamento da Inteligência: a linha e a área são reveladas uma vez, da esquerda para a direita. */
+  --animate-reveal: reveal 900ms var(--ease-out-soft) both;
+  @keyframes reveal {
+    from { clip-path: inset(-12px 100% -12px 0); }
+    to { clip-path: inset(-12px 0 -12px 0); }
+  }
+
+  /* Entrada curta de painéis abertos pelo usuário (editor de resposta das avaliações, trazido do main). */
+  --animate-rise: rise 220ms var(--ease-out-soft) both;
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes grow-y {
+    from { transform: scaleY(0); }
+    to { transform: none; }
+  }
+  @keyframes grow-x {
+    from { transform: scaleX(0); }
+    to { transform: none; }
+  }
+
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes link-pending {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 1; }
+  }
 }
 
 body {
@@ -109,5 +162,12 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* V12 inc. 3.1: no celular, a barra fixa do editor do Menu Digital nunca cobre o campo em foco (WCAG 2.4.11). */
+@media (max-width: 47.999rem) {
+  html:has([data-editor-bar]) {
+    scroll-padding-bottom: 7rem;
   }
 }

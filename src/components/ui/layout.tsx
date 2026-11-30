@@ -32,15 +32,17 @@ export function PageHeader({ eyebrow, title, titleClassName, description, action
 
 // Abas por link (navegação entre seções). Ativa: fundo preto; demais: texto discreto.
 // V12: alvo de 44 px e contador opcional (número real; ausente quando não lido).
-export function Tabs({ label, items }: { label: string; items: { href: string; label: string; active: boolean; count?: number | null }[] }) {
+// fill (Ecossistema, Etapa 2): no celular, as abas dividem a largura toda (4 abas cabem em 320 px sem rolar).
+export function Tabs({ label, items, fill = false }: { label: string; items: { href: string; label: string; active: boolean; count?: number | null }[]; fill?: boolean }) {
   return (
     <nav aria-label={label}>
-      <ul className="inline-flex gap-1 rounded-full border border-graphite-200 bg-white p-1">
+      <ul className={cx("gap-1 rounded-full border border-graphite-200 bg-white p-1", fill ? "flex w-full sm:inline-flex sm:w-auto" : "inline-flex")}>
         {items.map(item => (
-          <li key={item.href}>
+          <li key={item.href} className={fill ? "min-w-0 flex-1 sm:flex-none" : undefined}>
             <Link href={item.href} prefetch={false} aria-current={item.active ? "page" : undefined}
-              className={cx(focusRing, "inline-flex min-h-11 items-center gap-2 rounded-full px-4 font-body text-aux font-semibold transition-colors duration-150",
-                item.active ? "bg-ink text-paper" : "text-graphite-600 hover:text-ink")}>
+              className={cx(focusRing, "inline-flex min-h-11 items-center gap-2 rounded-full font-body text-aux font-semibold transition-[color,background-color,transform] duration-150 active:scale-[0.97]",
+                fill ? "w-full justify-center px-2 sm:w-auto sm:px-4" : "px-4",
+                item.active ? "bg-ink text-paper" : "text-graphite-600 hover:bg-graphite-100 hover:text-ink")}>
               {item.label}
               {typeof item.count === "number" && (
                 <span className={cx("text-xs font-semibold tabular-nums", item.active ? "text-graphite-300" : "text-graphite-600")}>{item.count}</span>

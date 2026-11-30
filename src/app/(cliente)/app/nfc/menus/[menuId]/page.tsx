@@ -3,9 +3,7 @@ import { getOrganizationContext } from "@/lib/organizations/context";
 import { isOrganizationId } from "@/lib/organizations/selection";
 import { createClient } from "@/lib/supabase/server";
 import { buildEditorView, editorInputFromDraft, readDraftStatus, type SaveState } from "@/lib/nfc/menu-editor";
-import { NfcTabs } from "../../tabs";
 import { MenuEditor } from "./menu-editor";
-import { PageHeader } from "@/components/ui/layout";
 import { noticeClass } from "@/components/ui/status";
 
 const messages: Record<string, string> = {
@@ -33,13 +31,11 @@ export default async function MenuEditorPage({ params, searchParams }: {
   const publishedDraftRevision = publication?.data?.draft_revision ?? null;
   const initialState: SaveState = { status: "IDLE", draftRevision: status.value.menu.draftRevision, submitted: null, saved: null, errors: [],
     view: buildEditorView(status.value) };
+  // V12 inc. 3.1: o cabeçalho (selos e ações) depende do estado local do editor, então é montado por ele.
   return (
     <section aria-labelledby="page-title">
-      <PageHeader eyebrow="Menu Digital" title={status.value.draft.displayName ?? "Menu sem nome"} back={{ href: "/app/nfc/menus", label: "Voltar para os menus" }}>
-        <NfcTabs active="menus" />
-      </PageHeader>
-      {feedback && <p role="status" data-testid="editor-feedback" className={noticeClass("success", "mb-6")}>{feedback}</p>}
-      <MenuEditor menuId={menuId} initialInput={editorInputFromDraft(status.value.draft)} initialState={initialState}
+      <MenuEditor menuId={menuId} savedName={status.value.draft.displayName} feedback={feedback}
+        initialInput={editorInputFromDraft(status.value.draft)} initialState={initialState}
         published={status.value.menu.currentPublicationId !== null} publishedDraftRevision={publishedDraftRevision} />
     </section>
   );

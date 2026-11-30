@@ -1,29 +1,64 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { getOrganizationContext } from "@/lib/organizations/context";
-import { createClient } from "@/lib/supabase/server";
-import { completeList } from "@/lib/admin/complete-list";
-import { loadCurrentConfigurations } from "@/lib/nfc/plate-configuration-view";
-import { buildOverview, type Overview, type OverviewMenu, type OverviewPlate } from "@/lib/dashboard/overview";
+import { loadOverview } from "@/lib/dashboard/load-overview";
 import { Steps } from "@/components/ui/brand";
 import { fillActionClass, FillLayer } from "@/components/ui/button";
 import { cx, focusRing } from "@/components/ui/cx";
 import { Icon, type IconName } from "@/components/ui/icons";
 import { noticeClass } from "@/components/ui/status";
+import { SimulationBanner } from "@/components/ui/simulation";
+import { createDemoDataset } from "@/lib/reviews/demo-data";
+import type { PeriodKey } from "@/lib/reviews/insights";
 import { OpenOrganizationSelector } from "./organization-switcher";
+import { readIntelligenceParams, type SearchParams } from "./_inteligencia/frame";
+import { OverviewIntelligence } from "./_inteligencia/overview";
+import { DisconnectedState, EmptyConnectedState, ErrorState, LoadingState, StatePreview, type ViewState } from "./_inteligencia/states";
+
+// Inteligência local (trazida do main, 27/11/2026): SIMULADA e separada do bloco real do NFC acima.
+// Mantém a pré-visualização de estados (desconectado, vazio, erro...) do main.
+function LocalIntelligence({ state, period }: { state: ViewState; period: PeriodKey }) {
+  const data = createDemoDataset();
+  return (
+    <section aria-labelledby="inteligencia-titulo" className="mt-16 border-t border-graphite-200 pt-10">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 id="inteligencia-titulo" className="font-display text-h2 font-bold text-ink">Inteligência local</h2>
+          <p className="mt-2 max-w-2xl font-body text-body text-graphite-600">O resumo do seu negócio no Google: o que mudou, o que fazer agora e como estão as metas.</p>
+        </div>
+        <StatePreview path="/app" current={state} />
+      </div>
+      {state === "demonstracao" && (
+        <>
+          <SimulationBanner>
+            Demonstração com dados simulados de um estabelecimento fictício ({data.businessName}, duas unidades). Nenhuma conta Google está conectada e nenhum número desta seção vem do Google. O bloco do NFC, acima, usa os dados reais da sua empresa.
+          </SimulationBanner>
+          <div className="mt-10"><OverviewIntelligence data={data} period={period} /></div>
+        </>
+      )}
+      {state === "desconectado" && <DisconnectedState path="/app" />}
+      {state === "carregando" && <LoadingState />}
+      {state === "vazio" && (
+        <EmptyConnectedState title="Ainda não há dados do Google">
+          <p>A conexão está ativa (simulada), mas o perfil ainda não tem avaliações nem visualizações. Os primeiros números costumam aparecer em alguns dias.</p>
+        </EmptyConnectedState>
+      )}
+      {state === "erro" && <ErrorState path="/app" />}
+    </section>
+  );
+}
 
 // Visão geral (V11, composição híbrida A1 + A2 homologada): faixa editorial com UMA próxima ação
 // contextual e cartões com contagens reais do NFC da empresa atual. Leituras pelo cliente da sessão
 // (RLS), as mesmas das telas de NFC. Nada é publicado aqui: a ação leva às telas existentes.
 
+// Nomes podem encolher (truncar) em 320 px; o selo "Em preparação" não encolhe.
 const upcoming = ["ADSCOM Agent", "ADSCOM Solutions"];
 
-export default async function AppPage({ searchParams }: {
-  searchParams: Promise<{ logout?: string; selection?: string }>;
-}) {
+export default async function AppPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   // A página também valida sessão/contexto; o layout não é a barreira de autorização.
   const { isAdmin, loadFailed, organizations, currentOrganization } = await getOrganizationContext();
-  const params = await searchParams;
+  const { params, state, period } = readIntelligenceParams(await searchParams);
   return (
     <>
       {params.logout === "failed" && <p role="alert" className={noticeClass("danger", "mb-8")}>Não foi possível sair. Tente novamente.</p>}
@@ -43,6 +78,8 @@ export default async function AppPage({ searchParams }: {
           </Suspense>
         )}
 
+        <LocalIntelligence state={state} period={period} />
+
         <ProductsAhead />
 
         {isAdmin && currentOrganization && (
@@ -54,45 +91,6 @@ export default async function AppPage({ searchParams }: {
       </section>
     </>
   );
-}
-
-async function loadOverview(organizationId: string): Promise<Overview> {
-  const supabase = await createClient();
-  // O filtro define o contexto; a RLS reaplica vínculo/papel atual a cada consulta.
-  const [menus, plates] = await Promise.all([
-    completeList((from, to) => supabase.from("nfc_menus").select("id, draft_revision, current_publication_id", { count: "exact" })
-      .eq("organization_id", organizationId).order("created_at").order("id").range(from, to)),
-    completeList((from, to) => supabase.from("nfc_plates").select("id, status, current_configuration_id", { count: "exact" })
-      .eq("organization_id", organizationId).order("created_at").order("id").range(from, to)),
-  ]);
-
-  let menuInput: OverviewMenu[] | null = null;
-  if (!menus.error) {
-    const publicationIds = menus.data.flatMap(menu => menu.current_publication_id ? [menu.current_publication_id] : []);
-    const publications = publicationIds.length
-      ? await supabase.from("nfc_menu_publications").select("id, draft_revision").eq("organization_id", organizationId).in("id", publicationIds)
-      : { data: [] as { id: string; draft_revision: number }[], error: null };
-    if (!publications.error && publications.data) {
-      const published = new Map(publications.data.map(publication => [publication.id, publication.draft_revision]));
-      // Publicação vigente que não pôde ser lida não é tratada como "nunca publicado": a leitura falhou.
-      if (publicationIds.every(id => published.has(id))) {
-        menuInput = menus.data.map(menu => ({ id: menu.id, draftRevision: menu.draft_revision,
-          publishedDraftRevision: menu.current_publication_id ? published.get(menu.current_publication_id) ?? null : null }));
-      }
-    }
-  }
-
-  let plateInput: OverviewPlate[] | null = null;
-  if (!plates.error) {
-    const configurationIds = plates.data.flatMap(plate => plate.current_configuration_id ? [plate.current_configuration_id] : []);
-    const configurations = configurationIds.length ? await loadCurrentConfigurations(supabase, organizationId, configurationIds) : new Map();
-    plateInput = plates.data.map(plate => ({
-      status: plate.status,
-      destination: !plate.current_configuration_id ? null
-        : configurations?.get(plate.current_configuration_id)?.mode ?? "UNKNOWN",
-    }));
-  }
-  return buildOverview({ menus: menuInput, plates: plateInput });
 }
 
 async function OverviewContent({ organizationId }: { organizationId: string }) {
@@ -190,7 +188,7 @@ function StatusCard({ icon, title, badge, highlight = false, link, note, childre
       <div className="flex items-center gap-3">
         <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-field bg-paper"><Icon name={icon} className="size-[1.125rem]" /></span>
         <h3 className="font-display text-base font-semibold">{title}</h3>
-        {badge && <span className="ml-auto inline-flex h-6 items-center rounded-full border border-dashed border-graphite-600 px-2.5 text-xs font-semibold whitespace-nowrap text-graphite-700">{badge}</span>}
+        {badge && <span className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full border border-dashed border-graphite-600 px-2.5 text-xs font-semibold whitespace-nowrap text-graphite-700">{badge}</span>}
       </div>
       <div className="mt-5 flex-1 sm:mt-6">{children}</div>
       <div className="mt-4 flex min-h-11 items-center border-t border-graphite-100 pt-3">
@@ -243,11 +241,11 @@ function ProductsAhead() {
   return (
     <>
       <SectionTitle title="Próximos produtos" />
-      <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 [&>*]:min-w-0">
         {upcoming.map(name => (
           <li key={name} className="flex min-h-16 items-center gap-3 rounded-card border border-dashed border-graphite-300 px-4 sm:px-6">
-            <span className="font-display text-[0.9375rem] font-semibold whitespace-nowrap sm:text-base">{name}</span>
-            <span className="ml-auto inline-flex h-6 items-center rounded-full border border-graphite-200 bg-white px-2.5 text-xs font-semibold whitespace-nowrap text-graphite-600">Em preparação</span>
+            <span className="min-w-0 truncate font-display text-[0.9375rem] font-semibold sm:text-base">{name}</span>
+            <span className="ml-auto inline-flex h-6 shrink-0 items-center rounded-full border border-graphite-200 bg-white px-2.5 text-xs font-semibold whitespace-nowrap text-graphite-600">Em preparação</span>
           </li>
         ))}
       </ul>
