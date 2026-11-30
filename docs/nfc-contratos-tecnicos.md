@@ -21,7 +21,7 @@ Base inspecionada: branch `main`, HEAD `1b757d67667891719ffc59408ee8feb89a9561f9
 3. ADMIN_ADSCOM cadastra placas físicas no sistema, vincula empresa/unidade e realiza ativação inicial, além de administrar configurações digitais sob autorização global.
 4. **Opção A APROVADA:** todo CLIENTE com vínculo atual válido pode visualizar placas, alterar modo digital de placa ativa, configurar destino HTTPS permitido, criar/editar menus, ver rascunhos/prévias, publicar versões revisadas, associar menus existentes às placas e consultar indicadores NFC da organização. Sem permissão NFC adicional por usuário na V1. Não cadastra placas físicas, altera UUID/código público, transfere tenant ou modifica o vínculo físico placa/unidade.
 5. Rascunho privado editável, prévia autenticada sem eventos públicos e publicação explícita, integral e confirmada. Durante a edição, o público continua recebendo a versão anterior.
-6. **Compartilhamento/Q1/Q2 APROVADOS:** menu pertence à organização e pode atender placas de suas diferentes unidades. Canais locais de diferentes unidades dessa organização podem compor o menu por seleção explícita com origem identificada. Exclusividade decorre somente da utilização atual: compartilhar depois não exige recriar menu nem remover restrição permanente de unidade no banco, pois essa restrição não deve existir. Sem referência entre tenants ou troca automática de conteúdo/destino pela unidade da placa. Prévia informa alcance e publicação afeta novas resoluções das placas vinculadas.
+6. **Compartilhamento/Q1/Q2 APROVADOS:** menu pertence à organização e pode atender placas de suas diferentes unidades. Canais locais de diferentes unidades dessa organização podem compor o menu por seleção explícita com origem identificada. Exclusividade decorre somente da utilização atual: compartilhar depois não exige recriar menu nem remover restrição permanente de unidade no banco, pois essa restrição não deve existir. Sem referência entre tenants ou troca automática de conteúdo/destino pela unidade da placa. Prévia informa alcance e publicação afeta novas resoluções das placas vinculadas. *(Evolução de 19/11/2026: a identidade, isto é, capa e foto de perfil, admite substituição opcional por unidade; botões e destinos continuam sem troca. Ver [identidade do menu](#identidade-do-menu-capa-e-foto-de-perfil).)*
 7. Compra da placa inclui Menu Digital Inteligente completo, com todas as funcionalidades disponibilizadas inicialmente e futuras desse menu. Não há Menu Premium, mensalidade do menu, cobrança por novos recursos ou bloqueio de funcionalidades por plano. O modelo anterior de “essencial + Premium opcional” é histórico superado pela 12A.2.4.
 8. Interações não comprovam pessoas únicas, avaliações, contatos ou vendas.
 9. **Q3/Q3.1 APROVADOS:** ADMIN_ADSCOM mantém cadastro físico, vínculos empresa/unidade e ativação inicial. ADMIN e CLIENTE vinculado podem solicitar desativação operacional, sem efeito imediato. ADMIN_ADSCOM analisa e aprova ou recusa; somente após aprovação administrativa a desativação se torna efetiva. Somente ADMIN reativa após verificação e aplica/remove bloqueios de segurança. Identidade, organização e histórico são preservados; estados e precondições estão aprovados na 12A.3.2.1.1; representação física final, notificações e comprovação das ações permanecem pendentes.
@@ -55,6 +55,8 @@ A empresa deve adotar outros produtos sem recriar organização ou identidade: p
 
 **Q4.2 APROVADO, detalhado na 12A.3.2.1.1:** campos principais do único rascunho mutável em `nfc_menus`; botões editáveis em `nfc_menu_draft_buttons`; snapshots em `nfc_menu_publications` e `nfc_menu_publication_buttons`. Nomes descrevem desenho candidato, não objetos existentes. Nome comercial não vazio, descrição/logo opcionais, tema CLARO/ESCURO e botões estruturados. Mínimo de um visível/válido/funcional, todos os configurados válidos e nenhum destino visível bloqueado. Sem logo, identidade neutra ADSCOM. Ícones controlados pela ADSCOM sem upload individual. Logo, limite, posições e contratos dos oito tipos estão detalhados abaixo; limites de nomes/descrições, biblioteca concreta e padrões oficiais ainda pendentes.
 
+**Evolução registrada em 19/11/2026:** no layout Q4 o logotipo passa a ser a foto de perfil sobreposta a uma capa opcional; a personalização inclui capa e foto de perfil com substituições por unidade; a foto de perfil passa a ser obrigatória para publicar e a identidade neutra deixa de ser alternativa para novas publicações. Ver [identidade do menu](#identidade-do-menu-capa-e-foto-de-perfil).
+
 ### Compatibilidade e conflitos a revisar
 
 O [cliente SSR](../src/lib/supabase/server.ts) usa sessão por requisição. O [contexto de empresa](../src/lib/organizations/context.ts) consulta `getUser`, vínculos e papel atual; o [controle administrativo](../src/lib/admin/access.ts) exige ADMIN_ADSCOM. As [Server Actions](../src/app/(admin)/admin/actions.ts) validam entradas e pares empresa/recurso antes da operação sob RLS. Cookie, UUID, código público ou `user_metadata` não provam autorização. O cache existente deduplica por renderização, sem compartilhar dados privados entre usuários.
@@ -83,7 +85,7 @@ Os padrões de [pgTAP](../supabase/tests/database/003_digital_channels.test.sql)
 
 1. Receber menu, revisão esperada do rascunho, referência pública esperada, revisão do alcance e identificador da tentativa. A identidade vem da sessão confiável, não do payload.
 2. Revalidar autorização no banco, verificar repetição da tentativa e adquirir bloqueios curtos sobre o agregado do menu. Validar revisões depois do bloqueio.
-3. Confirmar organização, unidades, canais e assets; validar nome comercial não vazio, ao menos um botão visível/válido/funcional, todos os configurados válidos e nenhum destino visível bloqueado. Verificar posições 1–10 únicas, Google visível na posição 1, tema CLARO/ESCURO e branding. Comparar revisão monotônica dos canais com a revisada, nunca importar mudança silenciosamente. Logo/descrição são opcionais; referência fornecida de logo precisa ser autorizada, pronta e estável.
+3. Confirmar organização, unidades, canais e assets; validar nome comercial não vazio, ao menos um botão visível/válido/funcional, todos os configurados válidos e nenhum destino visível bloqueado. Verificar posições 1–10 únicas, Google visível na posição 1, tema CLARO/ESCURO e branding. Comparar revisão monotônica dos canais com a revisada, nunca importar mudança silenciosamente. Logo/descrição são opcionais; referência fornecida de logo precisa ser autorizada, pronta e estável. *(Evolução de 19/11/2026: foto de perfil obrigatória, própria ou herdada, e capa opcional; ver [identidade do menu](#identidade-do-menu-capa-e-foto-de-perfil).)*
 4. Criar publicação completa com botões, conteúdo e destino efetivo. Trocar a referência atual e registrar o resultado da tentativa na mesma transação.
 5. Confirmar o commit; responder com a identidade efetivamente publicada. Um erro desfaz o conjunto. Não apagar nem substituir um rascunho mais novo sem conferir sua revisão.
 
@@ -110,6 +112,52 @@ Não realizar chamadas de rede, upload ou interação humana dentro da transaç�
 **RECOMENDAÇÃO de representação:** metadados de asset com organização, identificador próprio, referência/versionamento do objeto e estado de processamento; publicação referencia o asset exato. Localização física, tabela, bucket, policies, bibliotecas, formato de saída e mecanismo de entrega ainda não escolhidos. URL temporária não é identidade persistente do logo; autorização de entrega deve respeitar disponibilidade e não transformar bucket em catálogo público. Cache de imagem imutável não substitui a validação das resoluções da placa.
 
 **PENDENTE:** comprovar configuração e permissões do Storage, pipeline/limites operacionais, entrega/cache e limpeza; especificar unidade em bytes para o teto de 5 MB e tratamento de variantes animadas não explicitadas, sem inventar aprovação. Default RECOMENDADO é falhar fechado para variante não suportada. Nenhuma configuração, upload ou teste de Storage é autorizado nesta etapa.
+
+**Evolução registrada em 19/11/2026:** o validador `identity-image.ts` adota provisoriamente, como escolha técnica conservadora (não decisão de produto), 5 MB = 5 MiB e a recusa de APNG/WebP animado. Os limites desta seção são os **anteriores do logotipo**; os da nova identidade não estão homologados.
+
+### Identidade do menu: capa e foto de perfil
+
+**Decisões de produto APROVADAS em 19/11/2026:** ver a [seção canônica](nfc-produto.md#identidade-visual-do-menu-capa-e-foto-de-perfil). Esta seção traduz as decisões em consequências técnicas, registra o estado atual e as incompatibilidades com a implementação existente. Não autoriza schema, Storage, endpoints ou interface.
+
+| Decisão aprovada | Consequência técnica a desenhar e comprovar |
+| --- | --- |
+| Identidade padrão por menu com substituições por unidade | Referências de foto de perfil e capa no padrão do menu e, opcionalmente, por par menu/unidade da mesma organização, com integridade composta (P5). Placa sem unidade usa o padrão do menu (ausência de unidade continua significando institucional) |
+| Foto de perfil obrigatória, própria ou herdada, não ocultável | Publicação recusa qualquer unidade afetada e o padrão do menu sem foto resolvível; não existe estado "oculta" para a foto |
+| Capa opcional: herdar, substituir ou ocultar por unidade | Três estados explícitos por unidade (herdar, substituir, ocultar); "ocultar" é distinto de "sem capa no padrão" |
+| Enquadramento independente | Parâmetros de enquadramento próprios por imagem e por uso (capa e foto), versionados com a referência; representação PENDENTE |
+| Publicação conjunta para unidades afetadas | Uma única transação publica o padrão e as substituições alteradas; a confirmação mostra as unidades e placas afetadas; histórico imutável por publicação e unidade |
+| Concorrência por revisões sem sobrescrita silenciosa | Revisões que permitam alterações independentes (por exemplo, identidade de unidades distintas) sem conflito artificial, e conflito explícito quando a mesma parte muda |
+| Otimização adaptativa e imagem-mestre; original descartado após processamento seguro | Recepção privada → validação → processamento → imagem-mestre otimizada e versões por dispositivo → descarte do original somente após sucesso confirmado |
+| Avisos estéticos não bloqueantes; erros técnicos/de segurança bloqueantes | Separar avisos (por exemplo, baixa resolução ou foto escura) de recusas (formato, malformação, limites, segurança) no contrato de validação |
+| Limpeza após 15 dias com revalidação | Elegibilidade marcada por ausência de referências protegidas (rascunhos, publicações e histórico retido); exclusão somente após revalidação no momento da limpeza, tolerante a concorrência |
+| Versões públicas imutáveis; originais e rascunhos privados | Endereços públicos imutáveis por versão publicada; nunca expor objeto de rascunho; referências históricas preservadas |
+
+**Estado atual (19/11/2026):** apenas o validador de bytes [`src/lib/nfc/identity-image.ts`](../src/lib/nfc/identity-image.ts), sem dependências, com [testes](../tests/nfc-identity-image.test.mjs). Ele identifica PNG/JPEG/WebP pelo conteúdo, lê dimensões do cabeçalho, recusa malformados, SVG, GIF e outros formatos e aplica os **limites anteriores do logotipo** (5 MiB, 4096 × 4096, exibição em 512 px). **Não é o pipeline:** não decodifica pixels, não reprocessa, não remove metadados, não gera imagem-mestre nem versões adaptativas e não grava em Storage. Escolhas técnicas **provisórias e conservadoras**, testadas e sem status de decisão de produto: 5 MB = 5 MiB (5 × 1024 × 1024 bytes) e recusa de APNG e WebP animado por analogia ao GIF animado vetado.
+
+**Incremento de fundação — regras de domínio (19/11/2026):** [`src/lib/nfc/menu-identity.ts`](../src/lib/nfc/menu-identity.ts), com [testes](../tests/nfc-menu-identity.test.mjs), módulo puro sem banco, Storage, rede ou interface:
+- forma estrita do rascunho de identidade (padrão do menu + substituições por unidade). Foto de perfil: herdar ou substituir. Capa: herdar, substituir ou ocultar;
+- enquadramento independente por imagem, só com limites matemáticos: foco normalizado 0..1 e zoom finito ≥ 1. O teto de zoom e os limites de produto continuam pendentes;
+- resolução por unidade, em que a placa institucional usa o padrão. "Ocultar" é distinto de "sem capa no padrão";
+- bloqueio de publicação: o padrão sem foto e cada unidade afetada sem foto resolvível bloqueiam. Capa nunca bloqueia;
+- unidades afetadas pela mudança, para a prévia da publicação conjunta, considerando só o resultado visível, inclusive o reenquadramento;
+- combinação em três vias por parte (foto e capa do padrão; foto e capa de cada unidade), que soma alterações independentes e devolve conflito explícito quando a mesma parte muda com valores diferentes. É uma regra de domínio para o item 4 abaixo; a granularidade física das revisões no banco continua PENDENTE.
+
+Ainda não está ligado ao editor, à publicação, ao resolvedor nem ao banco.
+
+**Especificação do schema (PROPOSTA, 19/11/2026):** [nfc-identidade-schema.md](nfc-identidade-schema.md). **M1 local (20/11/2026):** ativos, identidade padrão e substituições por unidade com revisões independentes, RLS e marcação de referência (migration `20261120000100`, pgTAP `015`); detalhes na [seção 10](nfc-identidade-schema.md#10-incremento-m1-local-20112026). **M1.6 local (20/11/2026):** gravador técnico restrito, `nfc_register_identity_asset` (prova pelo Storage: objeto do gravador; metadados declarados só descritivos) e candidatos a órfão (24 h); migration `20261120000300`, pgTAP `017`; detalhes na [seção 13](nfc-identidade-schema.md#13-incremento-m16-local-gravador-técnico-restrito-e-registro-do-ativo-20112026). **M1.7 local (20/11/2026):** upload seguro com limites adotados, vínculo md5/bytes × eTag/tamanho do Storage e compensação; migration `20261120000400`, pgTAP `018`; detalhes na [seção 14](nfc-identidade-schema.md#14-incremento-m17-local-upload-seguro-da-imagem-de-identidade-20112026). **M2.0 local (20/11/2026):** foto e capa no rascunho do editor por rota de upload com teto próprio e imagem autenticada sem cache; Server Actions de volta a 1 MB; publicação inalterada; detalhes na [seção 15](nfc-identidade-schema.md#15-incremento-m20-local-foto-de-perfil-e-capa-no-rascunho-20112026). **M2.1 local (20/11/2026):** foto obrigatória em novas publicações, snapshot imutável da identidade, `nfc_publish_menu` com base de identidade, publicações antigas sem foto preservadas; transição até o M3 na [seção 16](nfc-identidade-schema.md#16-incremento-m21-local-publicação-da-identidade-com-foto-obrigatória-20112026). **M2.2 local (20–21/11/2026):** identidade por unidade com snapshot só das substituições efetivas, contador agregado confirmado na publicação e regra de leitura do M3 somente sobre o publicado; [seção 17](nfc-identidade-schema.md#17-incremento-m22-local-identidade-visual-por-unidade-2021112026). **M3 (21/11/2026):** decisões e arquitetura da exibição pública na [seção 18](nfc-identidade-schema.md#18-m3-exibição-pública-da-identidade-visual-decisões-aprovadas-em-21112026); M3.0 local (resolvedor com identidade publicada, função de imagem, leitora restrita) na [seção 19](nfc-identidade-schema.md#19-incremento-m30-local-banco-resolvedor-e-permissões-mínimas-21112026). M3.1 local (entrega pública das imagens, autorização a cada pedido, 304 após autorização) na [seção 20](nfc-identidade-schema.md#20-incremento-m31-local-entrega-pública-segura-das-imagens-21112026). M3.2 local (página pública Variante B v4c só com HTML/CSS, identidade da publicação vigente, CSP por resposta com `img-src 'self'` e `font-src 'self'`, fontes auto-hospedadas, prévia com a identidade do rascunho pela rota autenticada) na [seção 21](nfc-identidade-schema.md#21-incremento-m32-local-página-pública-variante-b-v4c-21112026). M3.3 local (homologação visual e de desempenho, correções pontuais, proposta de variantes responsivas) na [seção 22](nfc-identidade-schema.md#22-incremento-m33-local-homologação-visual-responsividade-e-desempenho-21112026). Traz o menor desenho de banco, RLS, funções, snapshots, resolução por unidade, viabilidade de Storage e processamento e as pendências. Nada foi aplicado.
+
+**Incompatibilidades reais com a implementação existente (a resolver no desenho, sem decidir aqui):**
+1. **Renderizador público:** [`public-resolver-response.ts`](../src/lib/nfc/public-resolver-response.ts) gera HTML sem imagens, com CSP `img-src 'none'` e identidade neutra pela inicial do nome. Capa e foto exigem mudança de CSP para uma origem controlada e marcação nova.
+2. **Mínimo publicável no banco:** a publicação atual (`nfc_publish_menu`) exige nome e um botão utilizável; não conhece foto de perfil. A obrigatoriedade exige nova validação transacional e uma **regra de transição** para menus já publicados sem foto (decisão de produto PENDENTE: manter publicações vigentes, exigir só em novas publicações ou outra).
+3. **Snapshots de publicação:** `nfc_menu_publications` não guarda referências de imagem nem enquadramento, e não há representação de substituições por unidade. Exige migration incremental futura, sem alterar migrations históricas.
+4. **Concorrência:** o rascunho usa uma revisão única (`draft_revision`) para todo o conteúdo; qualquer alteração simultânea conflita. A decisão 7 pede preservar alterações independentes, o que exige revisar a granularidade das revisões.
+5. **Resolução pública por unidade:** a resolução atual devolve o menu comum. Placas e revisões de configuração já guardam `location_id` (unidade histórica), o que permite resolver a identidade da unidade; o resolvedor e o executor público precisarão projetar também as referências de imagem autorizadas.
+6. **Alcance da publicação:** a confirmação atual cobre placas do menu (`scope_revision`); a publicação conjunta precisa incluir as unidades afetadas pela identidade.
+7. **Editor:** a área de identidade do editor ainda não possui imagens; a prévia autenticada também precisará representar a identidade por unidade.
+
+**Compatível com a direção existente:** a arquitetura já prevê [composição publicada dos extras por unidade](nfc-arquitetura.md#composição-publicada-dos-extras-por-unidade) para Pix e Wi-Fi. Usar a mesma forma (por publicação e unidade) para a identidade é RECOMENDAÇÃO a avaliar, não decisão.
+
+**Pendências técnicas efetivas:** limites numéricos definitivos; biblioteca de processamento e custos; representação física (referências, enquadramento, substituições, revisões); política de entrega e cache das versões públicas imutáveis compatível com HTML `no-store`; rotina de limpeza de 15 dias; regra de transição da foto obrigatória; homologação em aparelhos reais; conformidade dos ícones oficiais de plataformas.
 
 ## 3. Concorrência e idempotência
 
@@ -330,7 +378,7 @@ A publicação chamada diretamente por RPC não pode contornar o contrato estrut
 
 | Tipo V1 | Representação estruturada candidata | Validação/saída aprovada e detalhe ainda aberto |
 | --- | --- | --- |
-| Avaliar no Google | URL de avaliação revisada | HTTPS, domínio e formato oficial reconhecidos; busca genérica/perfil não vira avaliação; catálogo concreto de padrões pendente |
+| Avaliar no Google | URL de avaliação revisada | HTTPS, domínio e formato oficial reconhecidos; busca genérica/perfil não vira avaliação; catálogo concreto de padrões pendente. **08F.1 (22/11/2026):** aprovados somente `https://g.page/r/{código}/review` e `https://search.google.com/local/writereview?placeid={Place ID}` |
 | WhatsApp | Número internacional normalizado e mensagem separada | Gerar `https://wa.me/` e query codificada; mensagem opcional até 500 caracteres Unicode, incluindo acentos/emojis/quebras, sem truncar; validação internacional e unidade exata de contagem a especificar |
 | Instagram | Username validado separado da URL gerada | Aceitar com/sem @ e gerar perfil oficial HTTPS; não aceitar URL arbitrária, post ou Reel nesse tipo; regras concretas do identificador pendentes |
 | Site / Link personalizado | Título e URL HTTPS | Caminhos/parâmetros legítimos, sem allowlist fechada; rejeitar locais/internos/esquemas perigosos; sem fetch |
@@ -701,3 +749,197 @@ Nesta 12A.3.2.1.1 somente os três documentos NFC foram atualizados. Não há SQ
 Conferir coerência dos três textos, estados APROVADA/APROVADA COMO ABORDAGEM/PENDENTE DE COMPROVAÇÃO/PENDENTE/NÃO AUTORIZADO e recomendações residuais de detalhamento, seções, links, diagramas, ausência de credenciais e whitespace de cada arquivo não rastreado, além de `git diff --check`. Não adicionar ao staging nem criar commit/push/tag.
 
 **Próximo passo:** revisão humana das decisões consolidadas e das pendências físicas/de validação, com aprovação explícita de qualquer recorte futuro. A análise conceitual 12A.3.1 e a análise de contratos físicos 12A.3.2.1 foram concluídas; esta etapa consolida suas decisões posteriores. Schema definitivo, implementação e Etapa 12A.3.2.2 não foram iniciados. P1–P8 aprovados não significam viabilidade/segurança comprovadas nem autorização de implementação.
+
+
+## Incremento 08F.1 local — botão "Avaliar no Google" (22/11/2026)
+
+Feito **só no ambiente local**, com migration local `20261122000100_nfc_google_review_button.sql`. Ela é pendente no remoto, e nada foi commitado.
+
+- **Decisão do usuário:** aceitar somente os dois formatos oficiais de link de avaliação:
+  - `https://g.page/r/{código}/review`, com código `[A-Za-z0-9_-]{10,64}`;
+  - `https://search.google.com/local/writereview?placeid={Place ID}`, com Place ID `[A-Za-z0-9_-]{10,255}`.
+
+  Busca genérica, perfil, Maps, encurtadores, `http`, parâmetros extras e variações de host ou caminho são recusados.
+- **Banco:** nenhuma tabela, política ou grant de tabela novo; as tabelas já traziam o tipo, a posição 1 quando visível e um Google por menu desde o 08A.
+  - Novo `nfc_private.is_google_review_url(text)`: IMMUTABLE, sem PUBLIC, executável só pelos donos técnicos.
+  - Redefinidas, com a mesma assinatura, dono e grants, as rotinas `save_menu_draft`, `publish_menu`, `menu_public_state` e `resolve_plate_effective`.
+  - O Google não tem título (rótulo padronizado "Avaliar no Google"), aceita só o link oficial, fica na posição 1 quando visível e é no máximo um por menu.
+  - Na publicação, o Google entra completo e validado, inclusive oculto. Ele conta como botão utilizável na associação, na ativação e no resolvedor, e sai do público na hora quando o destino é bloqueado.
+- **Aplicação:**
+  - `src/lib/nfc/google-review.ts`, com o mesmo validador do banco;
+  - regras do rascunho (`menus.ts`) e do editor (`menu-editor.ts`): título ignorado, Google sempre primeiro, um só;
+  - leitura estrita do resolvedor (`public-resolver.ts`): título nulo e link oficial;
+  - editor com cartão próprio no topo: link, visibilidade e remover; fora do seletor de tipos;
+  - revisão da publicação com o rótulo padronizado;
+  - página Bento com bloco Acid Lime de largura total, o "G" em Midnight e os pares de blocos contados depois dele (`ul.links.g`).
+- **Testes:** `tests/nfc-google-review.test.mjs` (novo) e atualizações em `nfc-menus`, `nfc-menu-editor` e `nfc-menu-public-page`; pgTAP `022_nfc_google_review_button` (47 asserções); HTTP `scripts/test-nfc-google-review-http.mjs` (editor, recusa, prévia, revisão, publicação e página pública).
+- **Fora do 08F.1:** WhatsApp, Instagram, Localização, Telefone, Pix (08F.2), Wi-Fi (08F.3) e barra P3 (08F.4). O símbolo "G" é monocromático e provisório: conferir as diretrizes da marca Google antes da produção.
+
+**Regressão revalidada em 22/11/2026:** 141 unitários e 47/47 pgTAP específicos aprovados; lint, typecheck e build habitual com saída 0. O ciclo adicionar → publicar → ocultar → republicar → reexibir → republicar passou pela confirmação HTTP real, conferindo página pública, contagem e snapshots imutáveis. A reprodução final do harness HTTP completo passou, mas uma execução anterior falhou no intervalo de testes de sessão ociosa/limite de conexões do executor; a asserção original e a causa permanecem indeterminadas, sem correção especulativa. pgTAP geral: 1.667/1.675, com oito falhas de pressupostos incompatíveis com a homologação preservada (contagens globais e executor sem senha). Evidências, limites e comando que preserva credenciais em [Supabase](supabase.md#validação-local-do-08f1--22112026). Não declarar regressão integral sem ressalvas nem liberar produção.
+
+**Fechamento posterior na mesma data:** as sete incompatibilidades de contagem foram corrigidas com expectativas exatas que incluem somente os registros preexistentes permitidos pelo contrato, preservando a M3.3 e as verificações globais. A condição de criação do executor sem senha passou a ter teste estático separado; o pgTAP verifica a preservação da credencial operacional, sem alterá-la. Resultado atual: **142/142 unitários e 1.676/1.676 pgTAP PASS**, lint com saída 0. HTTP, typecheck e build são os resultados anteriores acima, não novas execuções nesta rodada. As contagens e os resumos de integridade dos registros de placas, menus, publicações, assets e objetos do Storage permaneceram iguais ao baseline. As oito falhas do registro histórico acima estão resolvidas; a causa da intermitência HTTP permanece indeterminada, com diagnóstico sanitizado preservado. Ver [fechamento da regressão](supabase.md#fechamento-das-pendências-de-regressão--22112026). Nenhuma autorização de produção ou de 08F.2 decorre desse resultado.
+
+**Encerramento técnico local do 08F.1 (aprovado pelo usuário em 23/11/2026).** Pendências registradas, não bloqueiam o encerramento local, mas bloqueiam a produção:
+- **Homologação física:** leitura da placa NFC e da página com o bloco Google em aparelhos reais (iPhone e Android), incluindo a abertura do link de avaliação no app/navegador do Google; não executada pelo agente.
+- **Conformidade da marca Google:** o "G" monocromático em Midnight sobre Acid Lime é provisório; conferir as diretrizes de marca do Google (uso do logotipo, cores, área de proteção e texto "Avaliar no Google") antes da produção e ajustar se necessário.
+
+## Incremento 08F.4 local — barra P3 e painéis interativos (23/11/2026)
+
+Autorizado pelo usuário em 23/11/2026: JavaScript controlado na página pública, uma biblioteca de QR Code (após avaliação) e a infraestrutura visual e interativa da barra P3 e dos painéis Pix e Wi-Fi. **Somente infraestrutura:** o resolvedor ainda não fornece painéis, então a página pública real continua idêntica, sem JavaScript, sem barra e sem `script-src` (testado em unidade e HTTP). Sem migration, sem banco, sem regras de Pix/Wi-Fi.
+
+- **Biblioteca:** `qrcode-generator` **2.0.4** (devDependency exata, instalada com `--ignore-scripts`). Avaliação: MIT; zero dependências; sem scripts de instalação; mantida (versão de ago/2025); arquivo de navegador `dist/qrcode.js` (~56 KB) sem rede, `eval` ou `innerHTML`; UTF-8 por `stringToBytesFuncs['UTF-8']`. Alternativas descartadas: `qrcode` 1.5.4 (3 dependências transitivas e pensado para Node) e `uqr` 0.1.3 (somente ESM, exigiria empacotador). `npm audit --omit=dev`: 0 vulnerabilidades. O aviso de licença é preservado no arquivo publicado.
+- **Script único da própria origem:** `scripts/build-menu-extras.mjs` junta a biblioteca (sem o carregador UMD) e o script próprio `src/lib/nfc/public-extras/menu-extras.client.js` num escopo fechado (nenhuma variável global), normaliza fins de linha e grava `public/menu/extras.<12 hex do sha256>.js` e o manifesto `src/lib/nfc/public-extras/manifest.ts` (arquivo + integridade `sha384`). Rodar o gerador sempre que o script ou a biblioteca mudarem; o teste unitário falha se o arquivo publicado divergir da construção. `.gitattributes` preserva os bytes exatos (`public/menu/*.js -text`); o ESLint ignora o arquivo gerado. Cache `public, max-age=31536000, immutable` só nesse padrão de nome (`next.config.ts`). Tamanho: ~62 KB sem minificação (sem minificador para não adicionar dependência).
+- **CSP com extras:** `script-src 'nonce-<128 bits por resposta>'` + atributo `integrity` (SRI) no único `<script src defer>`; nenhum script inline, `unsafe-inline`, `unsafe-eval`, CDN, `connect-src` ou `blob:`. Estilos continuam por hash (bloco fixo + bloco dos extras + enquadramento). **Divergência registrada:** a fundação proposta na especificação do 08F.2 citava script "por hash"; para arquivo externo, o hash depende de suporte CSP3 a SRI que não é uniforme entre navegadores (Safari), por isso nonce + integridade.
+- **Renderizador** (`renderMenuPage(content, { nonce })`): aceita `extras` somente com ids `pix`/`wifi`, sem repetição, rótulos não vazios e corpo construído por `extrasHtml` (`src/lib/nfc/public-extras/safe-html.ts`: toda interpolação escapada; string crua é recusada). Sem extras, a saída é byte a byte a anterior.
+- **Barra P3:** `nav.dock` fixa no rodapé, respeitando as áreas seguras; só aparece com JavaScript ativo (classe `js`), para nunca exibir botões que não funcionariam; a página reserva o espaço dela. Rótulo completo ("Pagar com Pix") sempre que cabe; abaixo de 360 px o prefixo é ocultado só visualmente (o nome acessível permanece completo). Tema claro/escuro.
+- **Painéis:** `<dialog>` modal (folha que sobe no celular, janela centralizada a partir de 48rem), título com foco ao abrir, botão "Fechar", Esc, toque no fundo fecha, foco volta ao acionador, rolagem da página travada enquanto aberto, região `aria-live` para anúncios. QR por `data-qr` desenhado em SVG por DOM (correção M, margem de 4 módulos, preto sobre branco, rótulo acessível). Cópia por `data-copiar` (API de área de transferência em contexto seguro; alternativa por seleção na rede local HTTP), com confirmação visual e anúncio. Animações discretas, desligadas com `prefers-reduced-motion`.
+- **Testes:** `tests/nfc-menu-extras.test.mjs` (novo: página sem extras inalterada; marcação, escape, CSP exata, nonce por resposta, recusas; integridade do arquivo publicado = construção; ausência de APIs perigosas no script próprio; cache imutável); `nfc-menu-public-page` (regra de cabeçalho); HTTP `test-nfc-google-review-http.mjs` (página real sem barra/`script-src`; script servido imutável com os bytes da integridade).
+- **Verificação no navegador** (servidor de produção local, página temporária com painéis de demonstração, removida em seguida): script executado sob CSP + SRI, sem variável global; teclado (Enter abre, Tab circula dentro do painel, Esc fecha, foco volta); QR renderizado; cópia com anúncio; fundo fecha; 320, 375 e 1280 px sem rolagem horizontal; tema escuro. Sem erros no console.
+- **Regressão (23/11/2026, local):** `npm test` 169/169; lint e typecheck com saída 0; build OK; pgTAP 1.676/1.676; RLS API PASS e `test:dashboard` 209 PASS, ambos com `--preserve-resolver-credentials` (credencial do executor preservada). Fixture M3.3, placa NFC LAB e demonstração `public/demo/bento-v6` preservadas.
+- **Pendências para o 08F.2/08F.3:** a especificação do 08F.2 prevê QR do Pix gerado no **servidor** (PNG, `blob:` e `connect-src 'self'`); se mantida, o Pix usará essa rota e o QR no cliente fica para o Wi-Fi (ou é removido) — decidir antes do 08F.2. Ela também propunha o acionador Pix entre os botões e o rodapé; a autorização do 08F.4 adotou a barra P3, a confirmar na integração. Homologação em aparelho físico e leitores de tela reais (VoiceOver/TalkBack) pendentes.
+
+## Incremento 08F.2 local — Pix Inteligente (23/11/2026)
+
+Implementado **só no ambiente local**. Migration local `20261123000100_nfc_location_pix.sql`, pendente no remoto e não commitada. O usuário aprovou as decisões abaixo em 23/11/2026:
+- Pix na barra P3 (Bento v6);
+- BR Code e QR gerados no servidor;
+- CSP com nonce + SRI;
+- infraestrutura do 08F.4 preservada.
+
+O Wi-Fi (08F.3) não foi iniciado nesta etapa; foi implementado depois, ver [Incremento 08F.3](#incremento-08f3-local--wi-fi-inteligente-25112026).
+
+**Subincrementos:**
+- **08F.2a — contrato puro.** Reaproveita `pix.ts`, com BR Code estático, CRC16, validação de CPF/CNPJ (inclusive o alfanumérico), e-mail, EVP e centavos. Os 21 testes cobrem o vetor oficial do MPI.
+- **08F.2a — cifragem.** Reaproveita `pix-crypto.ts`: AES-256-GCM com AAD fechada e rotação por chaveiro (9 testes).
+- **08F.2a — módulos novos:**
+  - `pix-qr.ts`: matriz do QR no servidor com `qrcode-generator` 2.0.4, movida para `dependencies`, sem pacote novo;
+  - `pix-keyring.ts`: `NFC_PIX_KEYRING`, somente no servidor;
+  - `pix-record.ts`: lacre do recebedor, com AAD = ambiente, empresa, unidade e revisão.
+- **08F.2b — banco.** Detalhes no próximo item.
+- **08F.2c — Dashboard.**
+  - Aba **Pix** em `/app/nfc/pix`, com a lista das unidades da empresa atual e o estado de cada uma.
+  - `/app/nfc/pix/[unidade]`, com:
+    - formulário de rascunho (tipo, chave, nome ≤ 25, cidade ≤ 15, exibir no público);
+    - prévia autenticada com o QR e o Copia e Cola do rascunho, gerados pelo mesmo código da página pública;
+    - publicação com confirmação, revisões-base e chave de idempotência reaproveitada em resultado incerto.
+  - Os valores digitados voltam apenas pelo estado da action, nunca pela URL.
+- **08F.2d — público.**
+  - `resolve_plate_pix` lê pelo executor e o servidor decifra (`public-pix.ts`).
+  - O painel é montado com `extrasHtml`, e a barra P3 só aparece quando há Pix publicado, válido e decifrável.
+  - O endpoint `POST /p/{codigo}/pix` (`public-pix-endpoint.ts`) devolve payload e matriz da mesma geração.
+  - O script próprio faz debounce de 350 ms e respeita a ordem das gerações (só a última vale). Uma mudança de valor oculta o QR na hora e desabilita a cópia até a nova geração.
+  - A CSP ganha `connect-src 'self'` somente com o Pix; sem `blob:` nem `unsafe`.
+
+**Banco (08F.2b):**
+- **Rascunho.** `nfc_location_pix_drafts` tem uma linha por unidade, com revisão monotônica (PT409) e envelope cifrado opaco (o banco valida só o formato). O tipo da chave fica em claro e também dentro do cifrado.
+- **Versões publicadas.** `nfc_location_pix_versions` são imutáveis e copiam o envelope e a revisão de origem. A vigente é a de número igual a `publication_revision`, trocada na mesma transação serializável. Desativar publica uma versão com ausência explícita, sem dados.
+- **Idempotência** por chave + hash do pedido.
+- **Dono exclusivo.** `nfc_pix_owner` é DEFINER, recorta por `can_manage` e não tem acesso a placas.
+- **Leitura pública.** O executor do resolvedor só executa `resolve_plate_pix(code)`: devolve a versão vigente se a placa resolve para MENU agora (ativa, desbloqueada, publicação vigente) e nunca lê o rascunho.
+- **Testes.** pgTAP `023` com 87 asserções. O pgTAP `010` atualizou a lista fechada de funções do executor.
+
+**Divergências deliberadas em relação à especificação:**
+- **Publicação por unidade.** A versão do Pix é publicada por unidade, de forma atômica e imutável, e lida ao vivo por todas as placas da unidade. Não há republicação coordenada dos menus: o efeito público é o mesmo (todas as placas mudam juntas) com menos superfície de concorrência.
+- **QR entregue como matriz.** O servidor entrega a matriz (caminho SVG de módulos), desenhada por DOM. Assim não há PNG, `blob:` nem `node-qrcode`, e reaproveita-se a biblioteca já aprovada.
+- **Sem decodificador independente.** O `jsQR` não foi instalado. A equivalência entre QR lido e Copia e Cola fica para a homologação com app bancário real.
+
+**Segurança e abuso:**
+- **Endpoint.** Somente mesma origem (`Origin` = `Host`; `Sec-Fetch-Site` same-origin), `application/json`, corpo ≤ 256 bytes e campos exatos.
+- **Limites de taxa em memória por processo:** por cliente, por placa e global.
+- **Respostas.** 409 quando há publicação nova, 404 neutro quando o Pix foi despublicado ou a placa bloqueada, `no-store`. Nada de chave, valor ou payload em logs.
+- **Chaveiro.** Sem chaveiro, ou sem conseguir decifrar, o Pix simplesmente não aparece.
+- **Pendências para produção:** custódia, rotação e recuperação da chave (o chaveiro local vem de `npm run pix:keyring:local`), limite de taxa na borda e proxy confiável para o IP do cliente.
+
+**Homologação local.**
+- **Placa NFC LAB** (`rCuomysTyTKV4Y5pO_v5uA`). Associada à "Unidade Centro (fictícia)" da mesma empresa da fixture, com o mesmo menu reconfigurado pela função oficial (revisão 2); placa e código preservados.
+- **Pix fictício publicado.** Chave de e-mail `homologacao@adscom.invalid`: o domínio reservado `.invalid` nunca recebe e-mail, então a chave não pode existir no DICT e nenhum pagamento real é possível. Recebedor "HOMOLOGACAO FICTICIA", cidade "SAO PAULO".
+
+**Validação contra o BCB (23/11/2026).** O Manual de Padrões para Iniciação do Pix publicado continua na versão 2.10.0, a usada no contrato. O Fórum Pix de 26/03/2026 lista uma nova versão em elaboração, com mudanças de QR previstas para 2027: revalidar ao ser publicada.
+
+**Pendências de homologação:**
+- leitura do QR e do Copia e Cola em apps bancários reais;
+- aparelhos físicos;
+- VoiceOver e TalkBack;
+- custódia da chave antes de qualquer dado real.
+
+### 08F.2 — especificação técnica aprovada (23/11/2026)
+
+**Estado:** direção técnica aprovada pelo responsável; implementação, instalação de dependências, migrations e infraestrutura não autorizadas nesta consolidação. Este registro resolve para o Pix as pendências históricas de limite, posicionamento, geração no servidor e direção de cifragem; não resolve as pendências do Wi-Fi nem a comprovação operacional.
+
+**Dados e publicação.** Contratos lógicos: rascunho da unidade (tipo/chave/nome/cidade/habilitação/revisão); versão imutável (conteúdo, organização/unidade, revisão/autoria); composição publicada (publicação/unidade/versão ou ausência explícita); operação (idempotência, alcance, revisões e resultado). Nomes físicos ainda serão definidos na implementação. FKs compostas impedem referências cruzadas. Uma chave ativa por unidade, sem fallback entre unidades ou leitura pública do rascunho/cadastro mais recente. Transação serializável e travas ordenadas publicam conjuntamente todos os menus afetados; nos demais menus copia-se o conteúdo vigente, sem incorporar rascunhos não revisados. Revalidar sessão, vínculo atual, alcance e revisões, inclusive no replay. Idempotência vincula usuário, conteúdo, escopo e revisões; conflitos exigem revisão. Falhas não publicam parcialmente nem alteram históricos. Preservar as fronteiras dos donos técnicos existentes.
+
+**BR Code.** Referência documental consultada: [Manual de Padrões para Iniciação do Pix 2.10.0, §§2.5–2.6](https://www.bcb.gov.br/content/estabilidadefinanceira/pix/Regulamento_Pix/II_ManualdePadroesparaIniciacaodoPix.pdf); o link é mutável e deve ser revalidado antes da homologação. A 2.11.0-rc1 indicada no documento não foi tratada como versão estável. Perfil estático: 00=01, GUI br.gov.bcb.pix, chave em 26/01, categoria 0000, moeda 986, país BR, nome/cidade, 62/05=*** e CRC16 incluindo 6304. Sem valor: omitir campo 54. Sem URL dinâmica, saque, recorrência ou descrição adicional. CNPJ alfanumérico é contemplado pelo manual; não restringir o tipo apenas a dígitos. Validação sintática não comprova titularidade/registro no DICT. O exemplo oficial sem valor, com chave aleatória e recebedor fictício, termina em CRC 1D3D; utilizá-lo como vetor de referência, distinguindo vetores próprios de homologação bancária.
+
+**Valores.** Limite de produto aprovado: R$ 99.999,99. Usar centavos inteiros, sem ponto flutuante; vazio significa ausência, zero/negativos/notação científica/excesso de casas/entrada ambígua são recusados. Serializar com ponto e duas casas. Validar limites e representação dos campos BR Code sem truncamento silencioso; mostrar normalização na revisão. O valor público não modifica dados ou publicação.
+
+**QR e dependências.** Direção aprovada: `qrcode` (node-qrcode) no servidor, PNG em memória; `jsQR` nos testes para decodificação independente, com Sharp existente para obter pixels. Referências: [node-qrcode](https://github.com/soldair/node-qrcode), [jsQR](https://github.com/cozmo/jsQR). Versões exatas, licenças, integridade e dependências transitivas exigem auditoria antes de instalação autorizada. Serializador BR Code separado da biblioteca gráfica. Parâmetros recomendados: preto sobre branco, sem logo, margem de quatro módulos e correção M, sujeitos à homologação de leitura. Nenhum pacote instalado nesta etapa.
+
+**Fundação pública mínima do 08F.4.** Acionador Pix após botões convencionais e antes do rodapé, sem consumir suas vagas ou superar Google; preservar identidade ADSCOM. Um painel acessível e script próprio, sem Wi-Fi, métricas ou toda a barra futura. Foco controlado, Escape, retorno ao acionador, anúncios de estado e rolagem preservada. Menu convencional continua funcional sem JavaScript. CSP proposta: script próprio autorizado por hash, connect-src 'self' e blob: em img-src para o PNG em memória, preservando as demais restrições; sem unsafe-inline, eval ou CDN. Revogar URLs blob ao substituir/fechar.
+
+**Geração consistente e segurança pública.** POST de leitura com corpo limitado, origem verificada e sem CORS aberto; enviar valor e referência de composição, não aceitar chave/unidade alegadas como autoridade. Servidor resolve pelo código da placa e entrega payload e PNG da mesma geração. Mudança do valor oculta imediatamente o QR anterior e desabilita cópia; debounce, identificador monotônico e descarte de respostas fora de ordem. Só habilitar o conjunto após sucesso da imagem. Revalidar composição na cópia, sem copiar conteúdo antigo em falha ou republicação. Respostas no-store, sem persistência no navegador ou telemetria de chave/valor/payload/QR. Limites de corpo, frequência e concorrência deverão ser testados. Bloqueio da placa impede novas entregas; não revoga dados já copiados pelo visitante. Não introduzir service_role ou acesso público a rascunhos/históricos.
+
+**Dependência bloqueadora de segurança:** criptografia autenticada em repouso aprovada como direção, mas custódia e recuperação da chave exclusiva do servidor ainda PENDENTES. Definir armazenamento fora do banco/repositório, acesso mínimo, versão/rotação, recuperação independente e teste sintético antes de tratar dados reais. Algoritmo, gestão operacional e política de retenção exigem fechamento; não há autorização para gerar chave definitiva nem reutilizar chaves de backups. RLS não substitui criptografia em repouso.
+
+**Aceite.** Testar tenants/unidades cruzados e menu compartilhado; JWT após revogação; publicação coordenada com duas conexões, revisões/alcance obsoletos, replay e rollback; históricos e rascunhos dos demais menus preservados; painel antigo e placa bloqueada; vetor oficial/CRC e igualdade entre QR decodificado e Copia e Cola; centavos, limites, campos inválidos e CNPJ alfanumérico; digitação rápida, respostas invertidas, cancelamento/erro, teclado, foco e CSP. Fixtures próprias, comparação dos dados de homologação antes/depois e regressão existente preservadas. Nenhuma dessas novas provas foi executada nesta etapa.
+
+**Sequência recomendada, sujeita a autorização:** contrato puro e vetores sintéticos → fechamento da custódia e dados/publicação coordenada → editor/prévia → endpoint/painel mínimo → regressão e homologação visual. Primeiro incremento: validação/normalização de entradas e valores, serialização BR Code e CRC, sem banco, endpoint, criptografia operacional ou dependência QR nova.
+
+### Plano do restante do 08F (não iniciado)
+
+> Esta seção é planejamento. O estado implementado do 08F.1 e seus resultados de regressão estão acima e em [Supabase](supabase.md#validação-local-do-08f1--22112026); referências históricas a 08F não iniciado não anulam essa evolução.
+
+| Etapa | Escopo | Depende de | Riscos e decisões pendentes |
+| --- | --- | --- | --- |
+| 08F.2 Pix | **Implementado localmente em 23/11/2026** (seção acima): versões imutáveis por unidade, publicação atômica, BR Code/QR no servidor, valor opcional até R$ 99.999,99 | Fundação mínima 08F.4; custódia/recuperação da chave de cifragem | Auditar versões das bibliotecas, homologar BR Code e comprovar publicação, isolamento, interação e proteção dos dados |
+| 08F.3 Wi-Fi | **Implementado localmente em 25/11/2026** (seção abaixo): rede por unidade (com senha WPA ou aberta), versões imutáveis, entrega só por ação explícita do visitante | 08F.4 | Homologar a leitura do QR em câmeras Android/iOS reais; custódia do chaveiro (a mesma do Pix) |
+| 08F.4 Barra P3 e painéis | **Infraestrutura implementada localmente em 23/11/2026** (seção acima): barra, painéis, script próprio com nonce + SRI, `qrcode-generator` 2.0.4 | — | Ligar aos dados reais no 08F.2/08F.3; decidir QR do Pix no servidor × cliente; homologação física |
+
+## Incremento 08F.3 local — Wi-Fi Inteligente (25/11/2026)
+
+Implementado **só no ambiente local**. Migration local `20261125000100_nfc_location_wifi.sql`, pendente no remoto e não commitada. Decisões do usuário em 25/11/2026:
+- **Perfis:** rede com senha (WPA, WPA2 ou WPA3 pessoal; `T:WPA` no QR) e rede aberta (`T:nopass`). WEP e rede oculta ficam fora.
+- **Mesmo modelo do Pix:** rede por unidade, rascunho cifrado, versões imutáveis, publicação por unidade e tela própria `/app/nfc/wifi`.
+- **Barra P3:** botão Wi-Fi ao lado do Pix.
+- **Entrega:** nome da rede, senha e QR saem só pelo `POST /p/{codigo}/wifi` quando o visitante abre o painel (sem cache); o HTML do menu não leva nada da rede.
+
+**Contrato puro (`src/lib/nfc/wifi.ts`).**
+- **SSID:** 1 a 32 bytes UTF-8, sem caracteres de controle e não só espaços. Preservado exatamente, espaços inclusive.
+- **Senha WPA:** 8 a 63 caracteres ASCII imprimíveis, ou 64 hexadecimais. Rede aberta não tem senha.
+- **QR:** `WIFI:T:<perfil>;S:<ssid>;P:<senha>;;`, com escape de `\ ; , : "`. A matriz é gerada no servidor (correção M, bytes UTF-8) e desenhada por DOM, como no Pix.
+- **Erros:** nunca contêm SSID nem senha.
+
+**Cifragem (`wifi-record.ts`).** Usa o mesmo chaveiro do Pix (`NFC_PIX_KEYRING`) com finalidade própria `wifi-data` na AAD (`pix-crypto.ts` aceita `pix-data` e `wifi-data`). Um envelope do Wi-Fi nunca abre como Pix. O perfil fica em claro e também no cifrado; se divergirem, a leitura é recusada.
+
+**Banco.** Espelho do 08F.2:
+- `nfc_location_wifi_drafts` e `nfc_location_wifi_versions`, com coluna `security` (`WPA`/`OPEN`);
+- dono exclusivo `nfc_wifi_owner`, sem login;
+- RPCs `public.nfc_save_location_wifi_draft` e `public.nfc_publish_location_wifi` (serializáveis, PT409, idempotência por chave + hash);
+- leitura pública `nfc_private.resolve_plate_wifi`, executável só pelo executor do resolvedor e somente da versão vigente com a placa ativa e desbloqueada.
+
+O validador de envelope do Pix (`nfc_private.is_pix_envelope`) é reutilizado, com EXECUTE concedido ao `nfc_wifi_owner`. pgTAP `025` com 97 asserções, incluindo:
+- donos do Pix e do Wi-Fi sem leitura cruzada;
+- WEP e perfil desconhecido recusados;
+- dado em claro no lugar do envelope recusado.
+
+**Dashboard.**
+- **Telas:** aba "Wi-Fi" em `/app/nfc/wifi` e `/app/nfc/wifi/{unidade}`.
+- **Formulário:** nome da rede, tipo e senha (oculta quando a rede é aberta).
+- **Prévia autenticada:** QR, rede, tipo e senha.
+- **Aviso permanente:** qualquer visitante do menu pode ver e compartilhar a senha. Recomenda rede de visitantes separada e lembra que retirar o Wi-Fi não invalida senhas já copiadas.
+- **Publicação:** confirmação explícita.
+
+**Página pública.**
+- **Painel `wifi` na barra P3:** só a estrutura e a marca da versão (`data-wifi-versao`).
+- **Script próprio:** ao abrir o painel, faz um POST para buscar rede, senha (copiável) e QR.
+- **CSP:** `connect-src 'self'` agora acompanha qualquer painel (Pix ou Wi-Fi).
+- **Endpoint:** mesmas regras do Pix (mesma origem, JSON pequeno, limites de taxa próprios, 409 após nova publicação, 404 neutro, `no-store`).
+
+**Homologação local.** Wi-Fi fictício publicado na "Unidade Centro (fictícia)" da empresa "Café Demonstração (fictício)" (conta `demo.visual@example.test`). Ele aparece nas duas placas da demo. A placa NFC LAB e a fixture M3.3 não foram alteradas.
+
+**Pendências:**
+- leitura do QR nas câmeras nativas do Android e do iOS reais, inclusive SSID com acentos e caracteres escapados;
+- VoiceOver e TalkBack;
+- custódia do chaveiro (a mesma do Pix);
+- limite de taxa na borda;
+- migration no remoto.
+

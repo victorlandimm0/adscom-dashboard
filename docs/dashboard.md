@@ -16,7 +16,7 @@ Implementado em 30/09/2026. O usuário confirmou na revisão da Etapa 07 seleç�
 | `/app/relatorios` | Relatórios |
 | `/app/configuracoes` | Configurações |
 
-Desde o incremento 1 da V1 NFC (10/11/2026), `/app/nfc` lista em modo somente leitura as placas da empresa atual; veja [administração](administracao.md). Presença, Avaliações, Relatórios e Configurações mostram somente título e estado vazio "Em breve"; a Visão geral lista os módulos disponíveis e os futuros. Não há métricas, integrações ou dados fictícios. Desde a frente visual (15–16/11/2026), a navegação fica numa navbar clara no topo (links inline a partir de 1280 px, roláveis abaixo disso), com empresa atual, troca de empresa e menu da conta; veja [identidade visual](identidade-visual.md). Há indicação da página ativa, rótulos nos campos, foco visível e atalho para o conteúdo.
+Desde o incremento 1 da V1 NFC (10/11/2026), `/app/nfc` lista em modo somente leitura as placas da empresa atual; veja [administração](administracao.md). Configurações mostra somente título e estado vazio "Em breve". Visão geral, Avaliações, Presença e Relatórios formam a inteligência local com dados SIMULADOS (ver "Inteligência local" abaixo); a Visão geral mantém os avisos de falha e o bloco "Disponível agora" (Placas NFC e Menu Digital, dados reais). Não há métricas, integrações ou dados fictícios. Desde a frente visual (15–16/11/2026), a navegação fica numa navbar clara no topo (links inline a partir de 1280 px, roláveis abaixo disso), com empresa atual, troca de empresa e menu da conta; veja [identidade visual](identidade-visual.md). Há indicação da página ativa, rótulos nos campos, foco visível e atalho para o conteúdo.
 
 ## Empresa atual e autorização
 
@@ -88,6 +88,24 @@ O Docker Desktop estava inicialmente desligado; foi iniciado usando a instalaç�
 - **Volta ao DIRECT:** "Voltar para destino direto" pré-preenche o último destino direto do histórico da placa apenas como **sugestão editável** (F4); nada é restaurado sozinho e segue o fluxo revisar → confirmar do DIRECT.
 - **Limitação residual:** se, depois de um resultado incerto, a placa já tiver voltado para DIRECT, a reconfirmação continua informando resultado incerto (o replay devolve a configuração atual, que não é MENU, e `classifyPlateMenuData` do 08B a trata como não conclusiva). Nada é duplicado nem alterado; basta conferir a configuração publicada. Mudar esse contrato fica para recorte futuro.
 - **Testes:** `tests/nfc-plate-menu-flow.test.mjs` e `scripts/test-nfc-plate-menu-mode-http.mjs` (associação, troca com os dois alcances, recusas PT409/PT422/PT423/42501, UNKNOWN sem duplicar, volta ao DIRECT, CLIENTE em PREPARED x ADMIN, CLIENTE B, CSRF e concorrência pela tela).
+
+## Inteligência local (26/11/2026, local, somente apresentação, dados simulados)
+
+Primeira versão concentrada em `/app/avaliacoes`; reorganizada no mesmo dia, a pedido do usuário, em quatro páginas, cada uma dona dos seus dados (a Visão geral só resume e leva até elas).
+
+| Rota | Conteúdo |
+| --- | --- |
+| `/app` | Resumo executivo em frases, "O que fazer agora" (3 prioridades + demais expansíveis), evolução da reputação (12 semanas, marcadores das placas), resumo competitivo, resultados NFC (aberturas, cliques e avaliações novas lado a lado), metas do trimestre (`#metas`) e "Disponível agora" (real, em qualquer estado) |
+| `/app/avaliacoes` | Somente avaliações: nota com estrelas lima, total e distribuição clicável; filtros rápidos por estrela com contagens (combináveis: `?estrelas=2,1`); período, unidade e resposta (`?periodo=`, `?unidade=`, `?resposta=pendente|respondida`); cartões com iniciais, data relativa, comentário, resposta do proprietário e editor de resposta (Conceito, "Publicar resposta" desativado) |
+| `/app/presenca` | Pesquisa × Maps (`#visibilidade`), ações no perfil (`#acoes`), termos mensais (`#termos`) e concorrentes por categoria e raio (`#concorrentes`) |
+| `/app/relatorios` | Comparação entre períodos de todos os indicadores (`#comparacao`), evolução histórica por semana/mês e visualizações em meses completos (`#evolucao`), unidades lado a lado (`#unidades`) e placas NFC (`#placas`) |
+
+- **Período:** `?periodo=7d|30d|90d|12m` (padrão 30d) em Visão geral, Presença e Relatórios.
+- **Dados:** `src/lib/reviews/demo-data.ts` (semente fixa 1547, referência 25/11/2026; estabelecimento fictício "Café Exemplo", duas unidades; respostas do proprietário derivadas do id) e métricas por funções puras em `src/lib/reviews/insights.ts` (`tests/reviews-insights.test.mjs`). Nada é lido do banco nem do Google; Placas NFC e Menu Digital reais não são afetados.
+- **Estados:** `?estado=desconectado|carregando|vazio|erro` pelo seletor "Pré-visualizar estado"; sem parâmetro, demonstração com faixa "Simulação" fixa e selos por bloco (Simulação, Conceito, Sujeito a contrato Google). A chave única `DEFAULT_VIEW_STATE` em `src/app/(cliente)/app/_inteligencia/frame.tsx` deve passar a "desconectado" em produção enquanto não houver conexão real. `loading.tsx`/`error.tsx` em Avaliações, Presença e Relatórios.
+- **Regras de conteúdo:** cliques em "Avaliar no Google" nunca somados a avaliações nem expressos como conversão; concorrência é comparação ilustrativa, nunca ranking do Google; responder, editar metas e conectar o perfil são conceitos.
+- **Código:** peças compartilhadas em `src/app/(cliente)/app/_inteligencia/` (`frame`, `states`, `parts`, `overview`, `reviews-board`, `performance`, `competition`, `comparison`, `reputation`, `growth`, `interactive-charts`, `competitor-map`); primitivas em `src/components/ui/charts.tsx` e `simulation.tsx`; `Tabs` com `scrollable` (padrão inalterado). Especificação e plano em `docs/superpowers/`.
+- **Pendências:** integração real (Perfil da Empresa, API de lugares) sujeita a contrato e aprovação de API; contagem de toques nas placas depende de eventos (fora do escopo do NFC); metas personalizadas exigem persistência.
 
 ## Conferência visual manual e limites
 

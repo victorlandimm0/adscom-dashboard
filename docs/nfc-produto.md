@@ -12,6 +12,8 @@ Classificação usada: **APROVADO** identifica decisão expressa do usuário; **
 
 **Histórico:** a 12A.3.1.1 consolidou oito decisões conceituais após a análise 12A.3.1; a análise de contratos físicos 12A.3.2.1 também foi concluída, sem implementação.
 
+**Consolidação documental de identidade visual — 19/11/2026:** incorpora as decisões aprovadas sobre capa e foto de perfil (variante B v4c, identidade padrão por menu com substituições por unidade, publicação conjunta, concorrência, processamento, limpeza e entrega). A referência canônica é a seção [Identidade visual do menu](#identidade-visual-do-menu-capa-e-foto-de-perfil); regras anteriores afetadas recebem notas de evolução e permanecem como histórico. Não houve implementação de funcionalidade, schema ou Storage.
+
 **Consolidação vigente — Etapa 12A.3.2.1.1, 15/10/2026:** incorpora as decisões físicas e funcionais expressas do usuário, preservando Q1–Q4.2 e P1–P8. Somente os três documentos NFC são atualizados. P3/P4 continuam PENDENTES DE COMPROVAÇÃO; Storage privado está aprovado conceitualmente, com viabilidade operacional pendente. Não há tabelas NFC, código ou garantias de execução criados por este texto. A Etapa 12A.3.2.2 não é iniciada.
 
 ## 1. Visão do produto
@@ -101,9 +103,15 @@ O mesmo layout atende todas as organizações, com prioridade para dispositivos 
 
 O CLIENTE pode personalizar somente logotipo, nome comercial, descrição, conteúdo dos botões e a escolha entre tema **CLARO** e **ESCURO**. O design é mantido pela ADSCOM. Não permitir paletas individuais, fontes personalizadas, alteração livre do formato dos botões, layouts alternativos ou remoção da identificação ADSCOM. Valores exatos de cores e fontes não são definidos aqui.
 
+**Evolução registrada em 19/11/2026:** o logotipo circular passa a ser a **foto de perfil** circular, sobreposta a uma **capa** opcional (variante B v4c), e a personalização inclui capa e foto de perfil com substituições por unidade. Ver [Identidade visual do menu](#identidade-visual-do-menu-capa-e-foto-de-perfil).
+
 **Q4.2 — APROVADO, detalhado na 12A.3.2.1.1:** campos estruturados de nome comercial, descrição opcional, referência opcional de logo e tema CLARO/ESCURO; botões relacionados com tipo, título, destino específico do tipo, ícone ADSCOM, posição, visibilidade e origem opcional em canal da mesma organização. Não usar JSON livre como substituto da integridade relacional. Um rascunho mutável por menu, com campos principais em `nfc_menus` e botões em `nfc_menu_draft_buttons`; snapshots em `nfc_menu_publications` e `nfc_menu_publication_buttons`. Esses nomes descrevem estruturas futuras, não tabelas existentes. Nome de exibição não renomeia `organizations.name`.
 
+**Evolução registrada em 19/11/2026:** a referência opcional de logo evolui para foto de perfil obrigatória (própria ou herdada) e capa opcional, com substituições por unidade; representação física PENDENTE.
+
 ### Botões, limite e avaliação Google
+
+**Estado local do 08F.1 (22/11/2026):** “Avaliar no Google” implementado com os dois formatos aprovados: `https://g.page/r/{código}/review` e `https://search.google.com/local/writereview?placeid={Place ID}`. Os padrões concretos desse tipo já estão fechados; as pendências de provedores do catálogo abaixo continuam para os demais tipos. Não há integração com Google Business Profile nem comprovação de avaliação a partir de clique. O símbolo “G” permanece provisório até a verificação das diretrizes oficiais da marca. Resultados e limites de validação nos [contratos técnicos](nfc-contratos-tecnicos.md#incremento-08f1-local--botão-avaliar-no-google-22112026).
 
 Cada menu permite **no máximo 10 botões/links configurados**, contando ocultos e Google. **APROVADO:** posições inteiras de 1 a 10, únicas por menu/publicação, sem obrigação de preencher todos os números; reordenação atômica e 11º botão impedido também pelo banco sob concorrência. Google oculto ocupa vaga; quando visível exige posição 1, e reexibi-lo pode reorganizar os demais atomicamente. Não há faixa paga para ampliar o limite.
 
@@ -139,6 +147,8 @@ O estabelecimento configura os recursos por unidade da organização, com no má
 - **Pix Inteligente.** O visitante vê o tipo e a chave publicada (CPF, CNPJ, e-mail ou chave aleatória), pode copiar a chave e abrir o painel do QR Pix. O valor em reais é opcional e editável nessa interação. A cada mudança, o painel invalida o QR e o Pix Copia e Cola anteriores e sinaliza visualmente a atualização. Somente quando o novo QR estiver válido o painel o exibe e permite copiar o payload correspondente. O valor digitado não altera o cadastro da unidade nem a publicação. A direção aprovada é BR Code Pix estático com valor opcional, condicionado à validação do padrão oficial vigente e à homologação. O escopo é apresentar instruções ao pagador, sem integração bancária, confirmação automática de pagamento ou conciliação.
 - **Wi-Fi Inteligente.** O estabelecimento cadastra SSID, senha e perfil de segurança. O visitante vê o nome da rede publicada, pode copiar a senha ou abrir o QR Wi-Fi gerado pela ADSCOM para facilitar a conexão em aparelho compatível. No mesmo aparelho que exibe o QR, o SSID e a cópia da senha permitem a entrada manual. A prévia deve avisar que qualquer visitante com acesso ao menu pode recuperar e compartilhar a credencial publicada. Recomenda-se rede de visitantes separada da administrativa e, para a homologação inicial, uma rede de visitantes com senha. O suporte depende do perfil de segurança e do dispositivo homologados.
 
+**08F.2 — especificação aprovada em 23/11/2026, não implementada.** Para o Pix, a pendência de posicionamento acima está resolvida: acionador em seção separada após os botões convencionais e antes do rodapé, sem superar a prioridade visual do Google. O posicionamento do Wi-Fi permanece pendente. O limite inicial do valor opcional é R$ 99.999,99, uma restrição do produto, não um limite bancário nem garantia de pagamento. Campo vazio significa sem valor; valores informados devem ser positivos, com até duas casas decimais. Payload e imagem QR são gerados juntos no servidor e somente a última geração válida pode ser exibida e copiada. Durante atualização, ocultar o QR anterior e impedir sua cópia. O painel acessível integra apenas a fundação mínima do 08F.4 necessária ao Pix, sem antecipar Wi-Fi, métricas ou toda a barra futura. A configuração inclui nome e cidade do recebedor; validar formato não comprova titularidade ou registro da chave no DICT. Contratos técnicos, bibliotecas candidatas e dependência de custódia da chave em [08F.2](nfc-contratos-tecnicos.md#08f2--especificação-técnica-aprovada-23112026).
+
 ### Editor, prévia e publicação
 
 - **Identidade:** exibir e editar logotipo, nome comercial e descrição, com seleção de tema CLARO ou ESCURO.
@@ -150,6 +160,8 @@ Espaços com ícones de adição não são botões públicos vazios. A bibliotec
 
 **Compartilhamento APROVADO:** cada menu pertence a uma organização e pode atender placas de diferentes unidades dela. **Q2 — exclusividade por utilização:** se somente uma unidade usa o menu hoje, ele pode ser compartilhado com outras unidades da mesma organização amanhã, sem recriação e sem exclusividade permanente no banco. Não há compartilhamento entre organizações nem troca automática de conteúdo/destino pela unidade da placa. Publicação afeta as novas resoluções de todas as placas vinculadas; a prévia informa o alcance antes da confirmação.
 
+**Evolução registrada em 19/11/2026:** botões e destinos continuam sem troca pela unidade da placa; a **identidade** (capa e foto de perfil) passa a admitir substituição opcional por unidade, publicada em conjunto para as unidades afetadas. Ver [Identidade visual do menu](#identidade-visual-do-menu-capa-e-foto-de-perfil).
+
 A edição do nome comercial não renomeia silenciosamente `organizations.name`. A organização continua referência institucional; a persistência principal do rascunho em `nfc_menus` está aprovada, com parâmetros físicos finais ainda pendentes.
 
 **Q1 APROVADO:** menus podem incluir canais locais de diferentes unidades da mesma organização, selecionados explicitamente e identificados por unidade de origem na edição e na prévia. Não há herança automática nem permissão adicional de escrita no inventário de canais.
@@ -158,7 +170,11 @@ Selecionar canal não comprova titularidade ou integração. **APROVADO:** CLIEN
 
 **Conteúdo mínimo publicável — APROVADO:** nome comercial não vazio e pelo menos um botão visível, válido e funcional; todos os configurados respeitam seus contratos e nenhum destino visível pode estar bloqueado. Logo e descrição são opcionais; sem logo, usar identidade neutra e padronizada ADSCOM. Publicação explícita, completa e atômica. Ocultos não são enviados ao navegador. Conteúdo público anterior permanece durante edição/falha, sujeito aos bloqueios atuais. Acessibilidade de teclado, contraste e alvos de toque continua RECOMENDAÇÃO de implementação.
 
+**Evolução registrada em 19/11/2026:** a foto de perfil passa a ser **obrigatória** para publicar (própria ou herdada) e não pode ser ocultada; a identidade neutra deixa de ser alternativa para novas publicações. Transição de menus já publicados sem foto: PENDENTE. Ver [Identidade visual do menu](#identidade-visual-do-menu-capa-e-foto-de-perfil).
+
 O Menu Inteligente NFC não é software avançado de restaurante. Catálogo de produtos, pedidos e processamento de pagamentos pertencem a outro produto. O Pix Inteligente apresenta a chave e as instruções de pagamento publicadas pela unidade. Não há editor livre de HTML/scripts. Logo é a única imagem personalizável inicialmente.
+
+**Evolução registrada em 19/11/2026:** capa e foto de perfil passam a ser as imagens personalizáveis do menu; continua não havendo upload de ícones.
 
 ### Logotipo e identidade visual
 
@@ -167,6 +183,49 @@ O Menu Inteligente NFC não é software avançado de restaurante. Catálogo de p
 **Limites V1 APROVADOS:** PNG, JPEG e WebP; máximo de 5 MB; entrada até 4096 × 4096 px; exibição processada dentro de 512 × 512 px, proporcional e sem corte/distorção automática; transparência preservada quando aplicável. SVG e GIF animado não aceitos. Verificar conteúdo real, rejeitar malformados, limitar recursos e remover metadados desnecessários. Não há upload de ícones personalizados.
 
 A configuração do Storage, pipeline, cache e entrega ainda exigem comprovação. O requisito expresso de vínculo para upload não concede exceção automática a ADMIN sem membership; eventual exceção altera a fronteira de autorização e exige decisão própria. Nada é configurado nesta etapa.
+
+**Evolução registrada em 19/11/2026:** os limites acima permanecem como registro **do logotipo**; os limites definitivos da nova identidade (capa e foto de perfil) não estão homologados. O validador [`identity-image.ts`](../src/lib/nfc/identity-image.ts) aplica provisoriamente estes limites anteriores.
+
+### Identidade visual do menu: capa e foto de perfil
+
+**Consolidação documental de 19/11/2026 — decisões APROVADAS pelo usuário.** Esta seção é a referência canônica para capa e foto de perfil do Menu Digital Inteligente. Ela **evolui** regras anteriores (logo como única imagem, logo opcional com identidade neutra e ausência de troca de conteúdo por unidade), que permanecem acima como histórico com notas de evolução. Nenhuma funcionalidade nova foi implementada por esta consolidação; schema, Storage, pipeline e interface continuam a desenhar e autorizar.
+
+| # | Decisão APROVADA |
+| --- | --- |
+| 1 | **Direção visual:** variante B Premium Cinematográfico, refinada no mockup v4c, com temas CLARO e ESCURO. O mockup (`menu-v4c.html`) é referência visual mantida fora do repositório, nas notas de homologação; não é código de produção nem fonte de dados. |
+| 2 | **Identidade padrão:** cada menu possui capa e foto de perfil padrão, com substituições opcionais por unidade. |
+| 3 | **Foto de perfil:** obrigatória para publicação, própria (da unidade) ou herdada (padrão do menu). Não pode ser ocultada. |
+| 4 | **Capa:** opcional; pode ser herdada, substituída ou explicitamente ocultada por unidade. |
+| 5 | **Enquadramento:** ajustável de forma independente para capa e foto de perfil. |
+| 6 | **Publicação:** conjunta para as unidades afetadas, com prévia, confirmação explícita, atomicidade e histórico imutável. |
+| 7 | **Concorrência:** controle por revisões, preservando alterações independentes e bloqueando conflitos relevantes, sem sobrescrita silenciosa. |
+| 8 | **Imagens:** otimização automática e adaptativa por dispositivo, preservando uma imagem-mestre otimizada e descartando o original após processamento seguro. |
+| 9 | **Qualidade:** avisos estéticos não bloqueantes; erros técnicos e de segurança obrigatoriamente bloqueantes. |
+| 10 | **Limpeza:** arquivos sem referências protegidas tornam-se elegíveis à exclusão após 15 dias, mediante revalidação. |
+| 11 | **Entrega:** versões públicas imutáveis, armazenamento privado para originais e rascunhos e preservação das referências históricas. |
+
+**PENDENTE (não homologado):**
+- limites numéricos definitivos de upload, dimensões e versões otimizadas para a nova identidade;
+- biblioteca de processamento, infraestrutura e custos operacionais;
+- viabilidade técnica e homologação em aparelhos reais;
+- conformidade dos ícones oficiais de plataformas.
+
+As propostas dos mockups e das notas de homologação que não constam da tabela acima (por exemplo, proporção recomendada da capa, faixas de altura, variantes de tamanho e símbolos de marca) **continuam propostas**, não decisões.
+
+**Relação com decisões anteriores (evolução, sem apagar o histórico):**
+
+| Regra anterior | Situação a partir de 19/11/2026 |
+| --- | --- |
+| Q4: "logotipo circular centralizado" no topo | Preservada como **foto de perfil** circular centralizada, agora sobreposta à capa opcional (decisão 1). Nome e descrição continuam centralizados; botões, rodapé `Powered by ADSCOM` e demais regras Q4/Q4.1 permanecem. |
+| Q4: CLIENTE personaliza somente logo, nome, descrição, botões e tema | Passa a incluir **capa e foto de perfil** (padrão do menu e substituições por unidade) no lugar do logo. Continuam proibidos paletas, fontes próprias, formatos livres de botões e layouts alternativos. |
+| Q4.2: "referência opcional de logo" | Evolui para referências de foto de perfil (obrigatória, própria ou herdada) e capa (opcional, herdável, substituível ou oculta por unidade). Representação física PENDENTE. |
+| Mínimo publicável: "Logo e descrição são opcionais; sem logo, identidade neutra" | **Foto de perfil passa a ser obrigatória** para publicação (decisão 3). Descrição continua opcional. A regra de transição para menus já publicados sem foto não foi decidida (ver pendências técnicas). |
+| "Logo é a única imagem personalizável inicialmente" | Superada: capa e foto de perfil são personalizáveis. Ícones de botões continuam sem upload individual. |
+| Q2/Compartilhamento: sem troca automática de conteúdo pela unidade da placa | Mantida para botões e destinos. **Exceção aprovada:** a identidade (capa e foto de perfil) admite substituição opcional por unidade (decisão 2). |
+| Limites V1 do logotipo (PNG/JPEG/WebP, 5 MB, 4096 × 4096, saída em 512 × 512) | Registro anterior, específico do logotipo. **Não** são os limites definitivos da nova identidade, ainda não homologados. |
+| Storage privado, referência imutável e histórico preservado | Preservados e complementados pelas decisões 8, 10 e 11. Viabilidade operacional continua PENDENTE DE COMPROVAÇÃO. |
+
+**Estado técnico em 19/11/2026:** existe somente o validador de bytes [`src/lib/nfc/identity-image.ts`](../src/lib/nfc/identity-image.ts), com testes em [`tests/nfc-identity-image.test.mjs`](../tests/nfc-identity-image.test.mjs). Ele usa os **limites anteriores do logotipo** e **não constitui o pipeline de processamento** (não decodifica, não reprocessa, não gera versões adaptativas, não grava em Storage). Duas **escolhas técnicas provisórias e conservadoras** estão identificadas e testadas, sem serem decisões de produto: "5 MB" interpretado como 5 MiB e recusa de APNG/WebP animado. As regras de domínio das decisões 2–7 (herança por unidade, foto obrigatória, capa ocultável, enquadramento, unidades afetadas e combinação de alterações concorrentes) estão no módulo puro [`src/lib/nfc/menu-identity.ts`](../src/lib/nfc/menu-identity.ts), sem banco nem interface. Contratos técnicos, incompatibilidades com a implementação existente e pendências efetivas estão em [contratos técnicos](nfc-contratos-tecnicos.md#identidade-do-menu-capa-e-foto-de-perfil).
 
 ## 7. Estratégia comercial e ecossistema
 
@@ -322,6 +381,8 @@ Evoluções do próprio Menu Inteligente estarão incluídas na compra da placa 
 15. Q3/Q3.1: ADMIN_ADSCOM e CLIENTE vinculado podem solicitar desativação operacional; ADMIN analisa e aprova ou recusa, com efeito somente após aprovação administrativa. Só ADMIN reativa após verificação e aplica/remove bloqueios de segurança. Identidade, organização e histórico são preservados; desenho físico das transições continua pendente.
 16. Agent é independente do NFC e o único produto atualmente previsto com mensalidade; softwares de segmento são independentes, estão em planejamento e não têm modelo de cobrança definido.
 
+19. Identidade visual (19/11/2026): variante B v4c; capa e foto de perfil padrão por menu com substituições opcionais por unidade; foto de perfil obrigatória (própria ou herdada) e não ocultável; capa opcional, herdável, substituível ou ocultável por unidade; enquadramento independente; publicação conjunta e atômica com prévia e confirmação; concorrência por revisões; otimização adaptativa com imagem-mestre; avisos estéticos não bloqueantes e erros técnicos/de segurança bloqueantes; limpeza após 15 dias com revalidação; versões públicas imutáveis. Evolui as decisões 5 (Q4) e o mínimo publicável; detalhes na [seção canônica](#identidade-visual-do-menu-capa-e-foto-de-perfil).
+
 17. Q4/Q4.1: máximo de 10 configurados incluindo ocultos e Google. Google opcional e ocultável sem remoção; quando visível, sempre primeiro e sem reordenação. Reexibição retorna ao topo após publicação, sem liberar vaga ao ocultar. Destino validado; clique não comprova avaliação. Regras no servidor e na API direta; prévia privada e ausência de botões vazios públicos.
 
 18. P1–P8 aprovados no escopo da 12A.2.7: publicação imutável/atômica; concorrência/idempotência; publicação restrita; resolução pública mínima; integridade multiempresa; segurança dos links; identidade permanente; indicadores/histórico/privacidade. P3 exige comprovação técnica e SECURITY DEFINER somente se necessário e seguro; P4 exige prova de viabilidade da infraestrutura. Nenhuma aprovação equivale a implementação ou início da 12A.3.2.2.
@@ -353,6 +414,7 @@ P3/P4 e a efetividade das garantias acima permanecem **PENDENTES DE COMPROVAÇÃ
 | Autorização | Estados PREPARED/ACTIVE/INACTIVE, precondições de ativação/reativação e pedido único aprovados; faltam situações físicas do pedido, auditoria, concorrência e notificações. Upload exige vínculo atual; exceção ADMIN sem membership não foi concedida |
 | Publicação | P1/P2 aprovados; faltam representação física, coordenação detalhada das revisões/locks/tentativas e prova de atomicidade/concorrência. P3 aprovado como abordagem, com necessidade de elevação e segurança ainda por demonstrar; sem restauração automática na V1 |
 | Conteúdo | Oito tipos, posições 1–10, mínimo publicável, logo/descrição opcionais e limites de logo aprovados. Pendentes limites de textos, padrões oficiais, biblioteca concreta, contagem Unicode e comprovação do pipeline/Storage/entrega |
+| Identidade visual | Decisões de 19/11/2026 aprovadas. Não homologados: limites numéricos de upload/dimensões/versões, biblioteca de processamento, infraestrutura e custos, viabilidade técnica e homologação em aparelhos reais, conformidade dos ícones oficiais. Pendências técnicas efetivas em [contratos técnicos](nfc-contratos-tecnicos.md#identidade-do-menu-capa-e-foto-de-perfil) |
 | Canais | Revisão monotônica futura aprovada, inclusive para invalidar alteração revertida; faltam representação/testes e migration incremental autorizada. CLIENTE continua sem editar canais |
 | Placas | Identidade sem exclusão física comum na V1; futura exclusão exige registro sobrevivente. Transferência futura de unidade somente ADMIN no tenant, com nova revisão. Pendentes execução física, domínio/rota, emissão/conferência e substituição |
 | Segurança pública | P4 aprovado como abordagem: validar Supabase/PostgreSQL, Next.js e hospedagem, conexões, autenticação de banco, pooler, TLS, isolamento e privilégios; identidade dedicada/funções privadas a avaliar. P6 aprovado: detalhar DNS/IDN/portas/encurtadores, abuso, denúncia e bloqueio; propor alternativas seguras à revisão humana se houver inviabilidade |
@@ -378,6 +440,7 @@ A seção 13 da [arquitetura NFC](nfc-arquitetura.md) classifica as pendências 
 - [x] Não contém implementação, DDL, preços, integração presumida ou garantias de segurança já testada para NFC.
 - [x] Aprovação conceitual da Etapa 12A.1 informada pelo usuário no pedido da 12A.2; separação rascunho/publicação aprovada nesse pedido.
 - [x] Opção A e Q1–Q3.1 preservados; Q4/Q4.1 aprovam layout, temas e limite de 10 incluindo Google oculto, primeiro somente quando visível, com publicação explícita. P1–P8 aprovados nos limites expressos, P3/P4 ainda pendentes de comprovação.
+- [x] Consolidação documental de identidade visual (19/11/2026) registrada como evolução, sem apagar decisões anteriores e sem converter propostas em decisões.
 - [ ] Revisão humana da consolidação 12A.3.2.1.1; P3/P4 e Storage continuam pendentes de comprovação; implementação e início da 12A.3.2.2 NÃO AUTORIZADOS.
 
 Verificação da consolidação 12A.3.2.1.1: conferir alterações somente nos três documentos NFC, incluindo `docs/nfc-contratos-tecnicos.md`, executar `git diff --check` e verificar whitespace/conflitos também nos três arquivos não rastreados. Testes da aplicação e banco não são necessários para esta alteração documental e não comprovam funcionalidades NFC ainda inexistentes. Não executar SQL, acessar Supabase, adicionar ao staging, criar commit/push/tag ou iniciar a Etapa 12A.3.2.2. A entrega aguarda revisão humana.

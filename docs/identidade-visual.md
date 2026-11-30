@@ -38,10 +38,12 @@ Frente visual homologada pelo usuário em 15–16/11/2026 (incrementos I0–I6 e
 | `field.tsx` | `fieldClass`, `labelClass`, `Label`, `FieldHint` | campos de formulário |
 | `surface.tsx` | `cardClass`, `panelClass`, `dividerClass`, `Card` | superfícies |
 | `status.tsx` | `Badge`, `noticeClass`, `Notice` | avisos com tom de estado |
-| `layout.tsx` | `PageHeader`, `Tabs`, `EmptyState` | cabeçalhos, abas e estados vazios |
+| `layout.tsx` | `PageHeader`, `Tabs`, `EmptyState` | cabeçalhos, abas (opção `scrollable` para rolar na horizontal em telas estreitas) e estados vazios |
 | `icons.tsx` | `Icon` | ícones de traço inline, decorativos (`aria-hidden`) |
 | `brand.tsx` | `LogoMark`, `Logo`, `Steps` | logo oficial (`src/assets/brand/adscom-logo.webp`, recorte `inset(1.2% round 24%)` só para esconder a margem clara do arquivo) e grafismo de degraus |
 | `nfc.ts` | `plateStatusTone` | tom do selo de estado da placa |
+| `simulation.tsx` | `DataTag`, `SimulationBanner` | procedência do dado (Simulação, Conceito, Sujeito a contrato Google) em pílula tracejada; usado na Central de Inteligência Local |
+| `charts.tsx` | `Delta`, `StarRating`, `Meter`, `InlineBar` | primitivas de dados sem estado; o texto carrega o valor e a cor só reforça |
 
 `Label`, `FieldHint`, `Notice` e `dividerClass` ainda não são usados; ficam disponíveis para os próximos módulos.
 
@@ -50,7 +52,7 @@ Frente visual homologada pelo usuário em 15–16/11/2026 (incrementos I0–I6 e
 ## 4. Dashboard, administração e login
 
 - Navbar clara (branca, borda fina) com logo, navegação e item ativo sublinhado em azul; empresa atual sempre visível, com troca em `<details>` só quando há mais de uma empresa; menu da conta com "Administração" (somente `isAdmin`, vindo do banco), "Página do ADSCOM NFC" e "Sair".
-- A Visão geral (`/app`) lista os módulos disponíveis (Placas NFC, Menu Digital) e os futuros; os demais módulos usam `ModulePlaceholder` com `EmptyState` "Em breve".
+- A Visão geral (`/app`), Avaliações, Presença e Relatórios exibem a inteligência local com dados simulados e rotulados (ver [dashboard](dashboard.md)); a Visão geral mantém "Disponível agora" (Placas NFC, Menu Digital). Configurações usa `ModulePlaceholder` com `EmptyState` "Em breve".
 - Telas de NFC, menus (editor com barra de salvar fixa e prévia em moldura), publicação, login dividido e administração migradas para os tokens e componentes.
 - Autorização, Server Actions (`logout`, `selectOrganization`), leituras e tratamento de erros são os mesmos de antes; a mudança é só visual.
 
@@ -96,5 +98,6 @@ Nunca usar prefixo `NEXT_PUBLIC_`, nem versionar valores reais. Ambas estão em 
 - WhatsApp comercial: definir e configurar `ADSCOM_WHATSAPP_NUMBER`; até lá, o contato da página não tem canal.
 - Teste em iPhone real da trava de rolagem do menu mobile (validada apenas no Chrome).
 - Medidas e preço da placa ainda "A definir".
+- Menu público do NFC (`/p/{codigo}`): direção visual aprovada em 19/11/2026 (variante B Premium Cinematográfico, mockup v4c) e decisões de capa e foto de perfil registradas em [nfc-produto.md](nfc-produto.md#identidade-visual-do-menu-capa-e-foto-de-perfil). Implementação, limites numéricos e conformidade dos ícones oficiais de plataformas pendentes.
 - Remover a conta e a empresa de demonstração usadas na homologação do Supabase local.
 - Melhorias opcionais: remover exports sem uso se continuarem sem uso; unificar o desenho da estrela, repetido em quatro componentes.

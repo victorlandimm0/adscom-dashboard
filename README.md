@@ -28,6 +28,8 @@ Abra [localhost:3000](http://localhost:3000). `/` é a página comercial públic
 
 ## Papéis e navegação
 
+**Regressão com homologação NFC preservada (08F.1):** use `npm run test:dashboard -- --preserve-resolver-credentials` enquanto a fixture M3.3 estiver mantida. Essa opção valida e reutiliza somente a conexão local existente `NFC_RESOLVER_DATABASE_URL`, sem trocar ou remover a senha do executor. Sem ela, o harness interrompe antes das fixtures se o executor já tiver senha. Uma conexão indisponível exige diagnóstico e autorização específica para qualquer ajuste de credencial; não remover a fixture nem anular a senha para executar testes. Resultados atuais e diferenças do pgTAP em [Supabase](docs/supabase.md#validação-local-do-08f1--22112026).
+
 - **CLIENTE:** acessa somente empresas às quais está vinculado. Empresa única é selecionada automaticamente; múltiplas exigem seleção. A preferência sobrevive ao refresh em cookie de sessão e é revalidada no servidor/RLS.
 - **ADMIN_ADSCOM:** papel global concedido por procedimento administrativo controlado, nunca pelo formulário. Acessa `/admin`, cadastra empresas e vincula/remove usuários Auth existentes por UUID. Remover vínculo preserva a conta Auth e outros vínculos.
 

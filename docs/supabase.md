@@ -59,6 +59,7 @@ Validação local: pgTAP 1177/1177 (13 arquivos, 102 novos em `013_nfc_menu_publ
 
 **Limitações e riscos residuais**:
 - Uma página entregue antes de um bloqueio mantém o link até ser recarregada: os botões apontam direto ao destino, sem coletor de cliques.
+- Identidade: a página pública ainda não exibe imagens. As decisões de capa e foto de perfil foram consolidadas em 19/11/2026 ([produto](nfc-produto.md#identidade-visual-do-menu-capa-e-foto-de-perfil)) e exigirão revisar esta CSP e o mínimo publicável; nada disso foi implementado.
 - Sem logo (08E) e sem os demais tipos: Google, WhatsApp, Instagram, Localização e Telefone ficam fora da página até seus incrementos (falha fechada).
 - O teste de concorrência usa um pool de no máximo 3 conexões porque o executor tem `CONNECTION LIMIT 5` (H6). Uma tentativa com 6 conexões recebeu 53300, como projetado.
 - Continuam valendo as condições de produção do incremento 7 (rate limiting, domínio e hosts reais, pooler e TLS, senha do executor por operação autorizada).
@@ -374,7 +375,56 @@ Primeiro concluir testes locais e revisar o SQL. A Publishable Key não tem perm
 
 Não resetar o remoto. Se já existirem tabelas de mesmo nome, a migration falhará em vez de sobrescrevê-las. Não criar tabelas manualmente no Dashboard. A concessão do primeiro ADMIN_ADSCOM fica para uma operação privilegiada controlada separada, após identificar o usuário Auth correto; nenhum administrador é concedido por esta migration.
 
-## Conceitos para continuar o projeto
+## Validação local do 08F.1 — 22/11/2026
+
+O histórico do banco local foi consultado diretamente: 22 migrations aplicadas, incluindo `20261122000100_nfc_google_review_button.sql`. Nenhuma migration foi aplicada nesta revisão; nenhuma operação remota foi realizada. Os registros anteriores deste documento são históricos, não um inventário atualizado de todos os incrementos.
+
+Para preservar a homologação M3.3, o harness aceita `npm run test:dashboard -- --preserve-resolver-credentials`. Ele lê somente a conexão do executor da configuração local, exige `127.0.0.1:54322/postgres` e papel `nfc_resolver_executor`, valida a conexão antes de criar fixtures e não altera/remove sua senha. Sem a opção, uma senha existente impede a execução antes de criar fixtures. Falhas têm identificação sanitizada da etapa; não registrar erros brutos, URLs de conexão ou credenciais.
+
+Nesta revisão, o executor estava com senha nula antes dos testes. A primeira tentativa HTTP foi interrompida antes das fixtures. Após autorização humana específica, foi restabelecido somente o valor já configurado para homologação, sem gerar outra senha nem editar arquivos de ambiente.
+
+O teste HTTP do Google foi ampliado para confirmar pela Server Action real da tela: adicionar → publicar → ocultar → republicar → reexibir → republicar. As verificações abrangem página pública em cada transição, ausência de efeito público antes da publicação, Google no topo, contagem preservada e snapshots históricos `1:true,2:false,3:true`.
+
+As falhas globais conhecidas do pgTAP não devem ser corrigidas removendo a homologação: a fixture acrescenta oito menus e publicações visíveis ao dono do resolvedor, 37 botões visíveis e oito imagens publicadas. As consultas de contagem e pertença confirmaram que esses registros adicionais pertencem à empresa fictícia M3.3. Os testes 013 (67–69), 016 (12 e 14) e 021 (61 e 69) pressupõem ausência desses registros. O teste 010 também pressupõe executor sem senha, incompatível com a credencial de homologação restaurada. Nenhuma dessas asserções foi removida ou enfraquecida.
+
+| Verificação desta revisão | Resultado real |
+| --- | --- |
+| `npm test` | 141 PASS, saída 0 |
+| `npm run lint` e revisão ESLint dos dois scripts alterados | Saída 0 |
+| `npm run typecheck` | Saída 0 |
+| `npm run test:dashboard -- --preserve-resolver-credentials` | Reprodução final completa: saída 0; ciclo Google pela confirmação HTTP passou nas duas execuções que chegaram à regressão |
+| pgTAP 022 isolado | 47/47 PASS, saída 0 |
+| `npm run test:db` final | 1.667/1.675 PASS, 22 arquivos, saída 1; oito falhas explicadas acima, sem excluir a fixture ou alterar as asserções |
+| `npm run build` habitual após o harness | Saída 0; primeira tentativa no sandbox foi bloqueada na criação de junction do Turbopack, repetida com permissão de execução |
+| `git diff --check` | Saída 0; não cobre arquivos não rastreados |
+
+**Ocorrência HTTP não resolvida:** a primeira execução com conexão válida terminou com saída 1 depois da mensagem da linha 52 de `scripts/test-nfc-public-resolver-db.mjs` e antes da mensagem da linha 76. O intervalo contém conexão, sessão ociosa (asserção na linha 59) e limite de conexões (linha 72). O catch original não preservou a exceção: não é possível afirmar qual asserção ou operação falhou. Acrescentado somente diagnóstico sanitizado de arquivo/linha e indicação de AssertionError, sem mensagem, valores ou stack bruta. A reprodução completa passou sem alterar esse teste, o timeout ou os privilégios. Causa e asserção original permanecem INDETERMINADAS; nenhuma correção fora do 08F.1 foi aplicada. Não apresentar a repetição bem-sucedida como prova de eliminação da intermitência.
+
+**Preservação:** ao final, as contagens e os resumos agregados de integridade são idênticos ao baseline nas tabelas conferidas: 10 placas, nove menus, 18 publicações, oito assets e oito objetos do Storage. Somente fixtures próprias do harness foram removidas. A credencial restabelecida foi preservada; portas 3000, 3106 e 3107 sem listeners ao encerrar. Nenhum reset, alteração da fixture M3.3, migration, commit, push, deploy ou acesso ao NFC LAB. O símbolo Google continua provisório. 08F.2–08F.4 não iniciados.
+
+**Parecer da execução inicial:** ciclo funcional local do 08F.1 validado, sujeito à revisão humana dos resultados e das exceções ambientais. Naquela execução, a regressão pgTAP integral não estava verde. O fechamento dessas oito falhas está registrado abaixo; a ocorrência HTTP intermitente continua pendente de diagnóstico se reaparecer. Não autoriza produção nem o próximo incremento.
+
+### Fechamento das pendências de regressão — 22/11/2026
+
+Os testes 013, 016 e 021 agora calculam, antes de criar suas fixtures, a expectativa dos registros preexistentes permitidos pelo contrato. A expectativa é derivada das relações de publicação/placa/objeto, não da resposta do papel ou helper sob teste. As consultas reais continuam globais e as comparações continuam exatas; registros indevidos, históricos e órfãos das fixtures continuam sujeitos às asserções negativas. Não foram fixados IDs ou quantidades da M3.3, removidos dados, ampliadas policies ou substituídas igualdades por limites permissivos. O teste 016 também compara integralmente os registros preexistentes de `storage.objects` ao final de suas operações.
+
+O pressuposto de senha nula do teste 010 foi separado em duas provas: `tests/nfc-resolver-migration.test.mjs` verifica estaticamente a criação do papel sem senha e a ausência de atribuição posterior na migration original; o pgTAP verifica que a credencial operacional não mudou durante o teste, por comparação interna de digest temporário, sem expor seu valor. As asserções de privilégios mínimos permanecem. Essa análise estática não equivale a um novo ensaio de instalação do zero; nenhuma credencial foi alterada neste fechamento.
+
+Resultados desta execução: **142/142 unitários PASS**, **1.676/1.676 pgTAP PASS em 22 arquivos**, lint com saída 0. O pgTAP inclui as 47 asserções do 08F.1. HTTP, typecheck e build mantêm os resultados da execução anterior descrita acima; não foram repetidos porque os ajustes desta rodada se restringiram aos testes SQL, ao novo teste estático e à documentação. Os diagnósticos sanitizados da intermitência HTTP foram preservados, sem correção especulativa.
+
+Após o pgTAP, contagens e resumos agregados de todas as linhas conferidas permaneceram exatamente iguais ao baseline: **10 placas, 9 menus, 18 publicações, 8 assets e 8 registros de objetos do Storage**. Essa comparação comprova preservação dos registros; não é uma nova leitura/verificação binária dos arquivos de imagem no armazenamento. As suítes SQL encerram em rollback e a homologação M3.3 permanece intacta. Sem alteração de regras de negócio, credenciais, aplicação ou migrations nesta rodada.
+
+**Parecer atualizado:** as oito pendências de regressão pgTAP foram resolvidas e a suíte completa passou com a homologação presente. O ciclo funcional HTTP já validado permanece como evidência, com a ressalva da intermitência não reproduzida. Símbolo Google provisório; produção e 08F.2 não autorizados.
+
+## Validação local do 08F.3 (Wi-Fi) — 25/11/2026
+
+- **Migration local:** `20261125000100_nfc_location_wifi.sql`, aplicada com `npx supabase migration up --local`. Pendente no remoto.
+- **pgTAP:** `npm run test:db` com 25 arquivos e 1907 testes, saída 0. O `025` tem 97 asserções. No `010`, a lista de funções do executor do resolvedor passou a incluir `nfc_private.resolve_plate_wifi(text)`.
+- **Isolamento e HTTP:** `npm run test:rls:api -- --preserve-resolver-credentials` passou. `npm run test:dashboard -- --preserve-resolver-credentials` terminou com saída 0 e 220 PASS, quatro deles do 08F.3. O servidor da porta 3000 foi parado durante o build.
+- **Unitários e estáticos:** `npm test` com 195 testes, mais lint e typecheck limpos.
+- **Preservação:** fixture M3.3, placa LAB, homologação da cor e demo do demo.visual preservadas. Na demo, só foi publicado o Wi-Fi fictício da "Unidade Centro (fictícia)".
+
+## Conceitos para continuar o projeto — referência histórica da fundação
 
 - **Migration:** arquivo SQL ordenado que registra uma mudança de estrutura e permite repetir a mesma mudança em ambientes diferentes.
 - **RLS:** regras aplicadas pelo PostgreSQL a cada linha lida ou modificada, conforme o usuário da requisição.
