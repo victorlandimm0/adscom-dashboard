@@ -73,6 +73,8 @@ export function PresenceVisibility({ data, period }: { data: DemoDataset; period
           <SectionHeading id="acoes-titulo" title="O que fizeram depois de ver" tags={["simulated", "contract"]}
             description="Ações tomadas direto no perfil. A coluna por mil visualizações compara períodos com volumes diferentes."
             aside={<Link href="/app/relatorios#unidades" prefetch={false} className={cx(focusRing, "inline-flex min-h-11 items-center rounded-md font-body text-aux font-semibold whitespace-nowrap text-cobalt-500 hover:text-cobalt-700")}>Por unidade em Relatórios</Link>} />
+          {/* Pasta visual: em 320 px a tabela rola dentro do próprio bloco, sem alargar a página. */}
+          <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left font-body">
             <thead>
               <tr className="border-b border-graphite-200 text-xs text-graphite-600">
@@ -98,6 +100,7 @@ export function PresenceVisibility({ data, period }: { data: DemoDataset; period
               })}
             </tbody>
           </table>
+          </div>
 
         </section>
 

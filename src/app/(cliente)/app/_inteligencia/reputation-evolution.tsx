@@ -238,10 +238,10 @@ export function ReputationEvolution({ options, markers, months, pace }: { option
   return (
     <div className="rounded-panel border border-graphite-200 bg-white">
       <div className="flex flex-col gap-3 border-b border-graphite-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <div role="group" aria-label="Período do gráfico" className="inline-flex w-fit gap-1 rounded-full border border-graphite-200 bg-paper p-1">
+        <div role="group" aria-label="Período do gráfico" className="flex w-full gap-1 rounded-full border border-graphite-200 bg-paper p-1 sm:inline-flex sm:w-fit">
           {options.map(item => (
             <button key={item.key} type="button" aria-pressed={item.key === selected} onClick={() => setSelected(item.key)}
-              className={cx(focusRing, "min-h-10 rounded-full px-4 font-body text-xs font-semibold whitespace-nowrap transition-colors duration-150",
+              className={cx(focusRing, "min-h-10 flex-1 rounded-full px-2 font-body text-xs font-semibold whitespace-nowrap transition-[color,background-color,transform] duration-150 active:scale-[0.97] sm:flex-none sm:px-4",
                 item.key === selected ? "bg-ink text-paper" : "text-graphite-600 hover:text-ink")}>{item.label}</button>
           ))}
         </div>

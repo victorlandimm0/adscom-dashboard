@@ -31,12 +31,13 @@ export function SectionHeading({ id, title, description, tags = [], aside }: {
 // Período por link: compartilhável e válido também sem JavaScript; escopo = tudo o que está abaixo.
 export function PeriodControl({ path, period }: { path: string; period: PeriodKey }) {
   return (
-    <nav aria-label="Período" className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
-      <ul className="inline-flex w-max gap-1 rounded-full border border-graphite-200 bg-white p-1">
+    <nav aria-label="Período">
+      {/* Pasta visual: no celular os quatro períodos dividem a largura (sem rolagem nem estouro em 320 px). */}
+      <ul className="flex w-full gap-1 rounded-full border border-graphite-200 bg-white p-1 sm:inline-flex sm:w-max">
         {(Object.entries(periodLabels) as [PeriodKey, string][]).map(([key, label]) => (
-          <li key={key}>
+          <li key={key} className="min-w-0 flex-1 sm:flex-none">
             <Link href={pathWithQuery(path, key === "30d" ? {} : { periodo: key })} prefetch={false} scroll={false} aria-current={key === period ? "true" : undefined}
-              className={cx(focusRing, "inline-flex min-h-9 items-center rounded-full px-3.5 font-body text-xs font-semibold whitespace-nowrap transition-colors duration-150",
+              className={cx(focusRing, "inline-flex min-h-9 w-full items-center justify-center rounded-full px-2 font-body text-xs font-semibold whitespace-nowrap transition-[color,background-color,transform] duration-150 active:scale-[0.97] sm:px-3.5",
                 key === period ? "bg-ink text-paper" : "text-graphite-600 hover:text-ink")}>
               {label}
             </Link>

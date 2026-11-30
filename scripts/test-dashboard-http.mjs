@@ -18,6 +18,8 @@ import { testNfcPixUi } from "./test-nfc-pix-http.mjs";
 import { testNfcWifiUi } from "./test-nfc-wifi-http.mjs";
 import { testNfcMenuAccentUi } from "./test-nfc-menu-accent-http.mjs";
 import { testNfcPlateMenuModeUi } from "./test-nfc-plate-menu-mode-http.mjs";
+import { testNfcPlateListUi } from "./test-nfc-plate-list-http.mjs";
+import { testNfcPlatePageUi } from "./test-nfc-plate-page-http.mjs";
 import { testNfcMenuIdentityUi } from "./test-nfc-menu-identity-http.mjs";
 import { testNfcMenuLocationIdentityUi } from "./test-nfc-menu-location-identity-http.mjs";
 import { testPublicIdentityImageHttp } from "./test-public-identity-image-http.mjs";
@@ -222,6 +224,9 @@ export async function testDashboard({ users, orgA, orgB, key, sql, executorUrl, 
     await testNfcMenuLocationIdentityUi({ users, orgA, orgB, sql, login, choose, writerClient, writerId });
     await testPublicIdentityImageHttp({ users, orgA, orgB, sql, origin, writerClient, writerId, readerId });
     await testNfcPlateMenuModeUi({ users, orgA, orgB, sql, login, formFields, choose });
+    // Unificação (30/11/2026): lista paginada de placas e página da placa (frente visual, V12).
+    await testNfcPlateListUi({ users, orgA, orgB, sql, login, choose });
+    await testNfcPlatePageUi({ users, orgA, orgB, sql, login, formFields, choose });
 
     await choose(admin, orgB);
     adminPage = await admin.request("/app");

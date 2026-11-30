@@ -23,16 +23,23 @@ export function HistorySection({ data }: { data: DemoDataset }) {
     <section id="evolucao" aria-labelledby="evolucao-titulo" className="scroll-mt-28">
       <SectionHeading id="evolucao-titulo" title="Evolução histórica" tags={["simulated", "contract"]}
         description="Doze semanas ou doze meses. A linha de cima é a nota que o perfil exibia ao fim de cada período; os marcadores mostram a ativação das placas (coincidir no tempo não prova causa)." />
-      <div className="grid gap-6 xl:grid-cols-2 [&>*]:min-w-0">
-        <div className="rounded-card border border-graphite-200 bg-white px-4 pt-6 pb-5 sm:px-6">
-          <p className="mb-4 font-body text-aux font-semibold text-ink">Reputação</p>
+      {/* Refinamento premium (27/11/2026): cartões com o mesmo cabeçalho (título, subtítulo) e a mesma altura. */}
+      <div className="grid gap-5 xl:grid-cols-2 [&>*]:min-w-0">
+        <article className="rounded-panel border border-graphite-200 bg-white px-4 pt-6 pb-6 shadow-card sm:px-7 sm:pt-7">
+          <header className="mb-6 border-b border-graphite-100 pb-5">
+            <h3 className="font-display text-h3 font-semibold text-ink">Reputação</h3>
+            <p className="mt-1 font-body text-xs text-graphite-600">Nota exibida no perfil ao fim de cada período e avaliações novas.</p>
+          </header>
           <ReputationTrend week={reviewBuckets(data.reviews, data.referenceDate, "week", 12)}
             month={reviewBuckets(data.reviews, data.referenceDate, "month", 12)} markers={plateMarkers(data)} />
-        </div>
-        <div className="rounded-card border border-graphite-200 bg-white px-4 pt-6 pb-5 sm:px-6">
-          <p className="mb-4 font-body text-aux font-semibold text-ink">Visualizações por mês <span className="font-medium text-graphite-600">(meses completos, até {formatMonth(lastCompleteMonthEnd, true)})</span></p>
+        </article>
+        <article className="rounded-panel border border-graphite-200 bg-white px-4 pt-6 pb-6 shadow-card sm:px-7 sm:pt-7">
+          <header className="mb-6 border-b border-graphite-100 pb-5">
+            <h3 className="font-display text-h3 font-semibold text-ink">Visualizações do perfil</h3>
+            <p className="mt-1 font-body text-xs text-graphite-600">Por mês, só meses completos (até {formatMonth(lastCompleteMonthEnd, true)}): um mês pela metade pareceria queda.</p>
+          </header>
           <ViewsTrend granularity="month" points={performanceBuckets(data.performance, lastCompleteMonthEnd, "month", 12)} />
-        </div>
+        </article>
       </div>
     </section>
   );

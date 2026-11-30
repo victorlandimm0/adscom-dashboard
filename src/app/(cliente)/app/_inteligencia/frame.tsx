@@ -4,6 +4,7 @@ import { DataTag, SimulationBanner } from "@/components/ui/simulation";
 import { createDemoDataset, type DemoDataset } from "@/lib/reviews/demo-data";
 import { isPeriodKey, type PeriodKey } from "@/lib/reviews/insights";
 import { DisconnectedState, EmptyConnectedState, ErrorState, isViewState, LoadingState, StatePreview, type ViewState } from "./states";
+import { SpaceTabs } from "../space-tabs";
 
 // Chave ÚNICA do modo da inteligência local. Nesta etapa local (aprovada em 26/11/2026) as páginas abrem na
 // demonstração com dados simulados; em produção, sem Perfil da Empresa conectado, deve passar a "desconectado".
@@ -29,6 +30,8 @@ export function IntelligenceFrame({ title, description, path, state, empty, bann
   return (
     <section aria-labelledby="page-title">
       <PageHeader title={title} description={description} actions={compact ? undefined : <StatePreview path={path} current={state} />} />
+      {/* Pasta visual (Ecossistema): abas do espaço Inteligência logo abaixo do cabeçalho. */}
+      <SpaceTabs space="intelligence" current={path} />
       {state === "demonstracao" && (
         <>
           {compact ? (

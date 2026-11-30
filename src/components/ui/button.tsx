@@ -5,7 +5,7 @@ import { cx, focusRing } from "./cx";
 export type ButtonVariant = "primary" | "secondary" | "accent" | "ghost" | "danger" | "inverse" | "inverse-outline";
 export type ButtonSize = "sm" | "md" | "lg";
 
-const base = "inline-flex items-center justify-center gap-2 rounded-full font-body font-semibold whitespace-nowrap transition-colors duration-150 ease-out-soft disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-wait";
+const base = "inline-flex items-center justify-center gap-2 rounded-full font-body font-semibold whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 ease-out-soft active:scale-[0.98] disabled:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-wait";
 const variants: Record<ButtonVariant, string> = {
   // Ação principal: preto. Uma por área.
   primary: "bg-ink text-paper hover:bg-graphite-900",
@@ -51,6 +51,18 @@ export function Button({ variant, size, pending = false, pendingLabel, className
       {pending && pendingLabel ? pendingLabel : children}
     </button>
   );
+}
+
+// Ação principal com preenchimento azul que desliza no hover (mesma microinteração do CTA homologado
+// da página comercial). "light": pílula clara sobre fundo preto; "dark": pílula preta sobre fundo claro.
+// Só transform e cor; a regra global de prefers-reduced-motion zera as transições.
+export function fillActionClass({ tone = "dark", className }: { tone?: "light" | "dark"; className?: string } = {}) {
+  return cx(focusRing, "group relative isolate inline-flex min-h-11 items-center justify-center gap-2 overflow-hidden rounded-full px-5 font-body text-aux font-semibold whitespace-nowrap transition-[color,transform] duration-200 ease-out-soft hover:text-white active:scale-[0.98]",
+    tone === "light" ? "bg-paper text-ink" : "bg-ink text-paper", className);
+}
+
+export function FillLayer() {
+  return <span aria-hidden="true" className="absolute inset-0 -z-10 origin-left scale-x-0 rounded-full bg-cobalt-500 transition-transform duration-300 ease-out-soft group-hover:scale-x-100" />;
 }
 
 type ButtonLinkProps = ComponentProps<typeof Link> & { variant?: ButtonVariant; size?: ButtonSize };
