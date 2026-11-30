@@ -57,6 +57,12 @@
   --color-graphite-700: #3b3d43;
   --color-graphite-900: #14161c;
 
+  /* Estrelas de avaliação (pedido do usuário, 26/11/2026): dourado tradicional SOMENTE em estrelas de nota.
+     Sobre fundo claro o dourado (2,0:1) leva contorno star-edge (4,25:1 no branco); sobre o preto usa star-bright (11:1). */
+  --color-star: #f2a900;
+  --color-star-edge: #a86f00;
+  --color-star-bright: #f5b301;
+
   /* Estados: usados somente com significado (nunca decorativos). */
   --color-success-50: #ecf8f0;
   --color-success-700: #17663a;
@@ -84,6 +90,22 @@
     0% { opacity: 0.25; transform: scale(0.9); }
     55% { opacity: 1; transform: scale(1.06); }
     100% { opacity: 1; transform: scale(1); }
+  }
+
+  /* Central de Inteligência Local: entrada única das barras e medidores (desativada por prefers-reduced-motion). */
+  --animate-grow-x: grow-x 700ms var(--ease-out-soft) both;
+  --animate-grow-y: grow-y 600ms var(--ease-out-soft) both;
+
+  @keyframes grow-x {
+    from { transform: scaleX(0); }
+  }
+  @keyframes grow-y {
+    from { transform: scaleY(0); }
+  }
+  /* Entrada curta de painéis abertos pelo usuário (editor de resposta). */
+  --animate-rise: rise 220ms var(--ease-out-soft) both;
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(4px); }
   }
 }
 

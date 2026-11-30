@@ -30,14 +30,17 @@ export function PageHeader({ eyebrow, title, description, actions, back, childre
 }
 
 // Abas por link (navegação entre seções). Ativa: fundo preto; demais: texto discreto.
-export function Tabs({ label, items }: { label: string; items: { href: string; label: string; active: boolean }[] }) {
+// scrollable: em telas estreitas a lista rola na horizontal em vez de quebrar (padrão inalterado).
+export function Tabs({ label, items, scrollable = false }: {
+  label: string; items: { href: string; label: string; active: boolean }[]; scrollable?: boolean;
+}) {
   return (
-    <nav aria-label={label}>
-      <ul className="inline-flex gap-1 rounded-full border border-graphite-200 bg-white p-1">
+    <nav aria-label={label} className={scrollable ? "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" : undefined}>
+      <ul className={cx("inline-flex gap-1 rounded-full border border-graphite-200 bg-white p-1", scrollable && "w-max")}>
         {items.map(item => (
           <li key={item.href}>
             <Link href={item.href} prefetch={false} aria-current={item.active ? "page" : undefined}
-              className={cx(focusRing, "inline-flex min-h-10 items-center rounded-full px-4 font-body text-aux font-semibold transition-colors duration-150",
+              className={cx(focusRing, "inline-flex min-h-10 items-center rounded-full px-4 font-body text-aux font-semibold whitespace-nowrap transition-colors duration-150",
                 item.active ? "bg-ink text-paper" : "text-graphite-600 hover:text-ink")}>
               {item.label}
             </Link>
