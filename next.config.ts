@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
   // Preserva as instruções do projeto sem alterações automáticas em AGENTS.md.
   agentRules: false,
   allowedDevOrigins: lanHosts,
+  // O Next 16 só aceita a qualidade de imagem listada aqui (padrão: 75). 100 é usado pela logo, para não perder nitidez.
+  images: { qualities: [75, 100] },
   // Server Actions no limite padrão (1 MB). O upload de identidade usa rota própria com teto próprio (M2.0).
   // M3.3: fontes do menu público com nome versionado pelo conteúdo => cache imutável. Somente esses arquivos públicos
   // (dados não sensíveis); páginas e imagens de identidade mantêm no-store / no-cache (revogação imediata).

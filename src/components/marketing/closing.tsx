@@ -41,7 +41,7 @@ export function ClosingFooter({ panel }: { panel: { href: string; label: string 
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-4 border-t border-graphite-700 py-8 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-            <Logo tone="light" size={30} />
+            <Logo tone="light" size={36} />
             <div className="flex flex-col gap-0.5">
               <p className="text-aux text-graphite-300">Presença e evolução digital</p>
               <p className="text-xs text-graphite-300">CNPJ: 69.956.230/0001-25</p>
