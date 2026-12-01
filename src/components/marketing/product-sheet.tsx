@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BASE_PRICE_CENTS, MAX_PLATES_PER_ORDER, TIER2_DISCOUNT_PERCENT, TIER2_FROM, TIER3_DISCOUNT_PERCENT, TIER3_FROM, formatBRL, priceOrder } from "@/lib/nfc/store/pricing";
 
 // Ficha do produto (V5, Alternativa A): as mesmas seis informações, em três grupos.
 // Valores ainda não definidos aparecem como pílula neutra tracejada, legível como texto (não só por cor).
@@ -29,7 +30,8 @@ const groups: { title: string; rows: [string, ReactNode][] }[] = [
   {
     title: "Condições",
     rows: [
-      ["Valor", <ToBeDefined key="v">Preço a definir</ToBeDefined>],
+      ["Valor", <span key="v" className="font-semibold text-ink">{formatBRL(BASE_PRICE_CENTS)} por placa</span>],
+      ["Quantidade", `${TIER2_DISCOUNT_PERCENT}% de desconto nas adicionais a partir de ${TIER2_FROM} placas e ${TIER3_DISCOUNT_PERCENT}% a partir de ${TIER3_FROM}, até ${MAX_PLATES_PER_ORDER} por pedido. A partir de ${TIER3_FROM} placas, ${formatBRL(priceOrder(TIER3_FROM).additionalCents ?? 0)} cada adicional. Valores sem frete.`],
       ["Mensalidade", (
         <span key="s" className="inline-flex items-center gap-2 font-semibold text-ink">
           <span aria-hidden="true" className="size-2 rounded-full bg-lime ring-2 ring-ink" />Não há

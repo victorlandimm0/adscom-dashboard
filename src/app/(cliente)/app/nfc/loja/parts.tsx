@@ -58,7 +58,7 @@ export function PriceLadder({ quantity, compact = false }: { quantity: number; c
   const current = priceOrder(Math.min(quantity, MAX_PLATES_PER_ORDER)).tier;
   const steps = [
     { id: "single", title: "1ª placa", cents: BASE_PRICE_CENTS, note: "Preço-base de qualquer modelo" },
-    ...tiers.slice(1).map(tier => ({ id: tier.id, title: `Adicionais com ${tier.label}`, cents: tier.additionalCents!, note: tier.id === "tier3" ? "Vale para todas as adicionais, inclusive a 2ª e a 3ª" : "Cada placa a partir da 2ª" })),
+    ...tiers.slice(1).map(tier => ({ id: tier.id, title: `Adicionais com ${tier.label}`, cents: tier.additionalCents!, note: tier.id === "tier3" ? "Vale para todas as adicionais, inclusive as que já tinham desconto menor" : "Cada placa a partir da 2ª" })),
   ];
   return (
     <ol className={cx("grid gap-2", compact ? "sm:grid-cols-3" : "md:grid-cols-3 md:gap-3")}>

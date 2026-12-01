@@ -46,8 +46,8 @@ Checagens da pasta visual: lint e typecheck limpos, 154 testes unitários passan
 ## 3. Política comercial da Loja (aprovada fora do repositório)
 
 - Três modelos padronizados. Os nomes, as imagens, o material e as medidas **ainda não estão confirmados**: não invente.
-- Preço-base de cada modelo: R$ 139,98. A 1ª placa do pedido sempre custa R$ 139,98.
-- De 2 a 3 placas no pedido, cada adicional custa R$ 125,98. De 4 a 20 placas, **todas** as adicionais custam R$ 111,98, inclusive a 2ª e a 3ª.
+- Preço-base de cada modelo: R$ 147,98 (atualizado em 01/12/2026; antes, R$ 139,98). A 1ª placa do pedido sempre custa o preço-base.
+- De 2 a 4 placas no pedido, cada adicional tem 10% de desconto (R$ 133,18). De 5 a 20 placas, **todas** as adicionais têm 20% de desconto (R$ 118,38), inclusive as anteriores. Fonte única: `src/lib/nfc/store/pricing.ts` (preço-base e percentuais; os centavos são derivados). A página comercial exibe o mesmo valor.
 - A faixa considera o total do pedido, somando os três modelos. O arredondamento é feito por placa.
 - Máximo de 20 placas por pedido. Acima disso, atendimento especial pelo WhatsApp, com as mesmas condições.
 - Os valores não incluem frete. A placa inclui o Menu Digital Inteligente, sem mensalidade.
