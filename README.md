@@ -91,3 +91,7 @@ docs/                     # decisões, operação, validações e limites
 - **`/p/{código}` responde 503.** É a resposta neutra de qualquer falha do resolvedor. Rode `node scripts/diagnose-resolver-connection.mjs`: ele tenta a mesma conexão do servidor e imprime só o destino e o código do erro, nunca a senha.
 - **PowerShell bloqueia o `npm`** ("a execução de scripts foi desabilitada"): use `npm.cmd` no lugar de `npm`, ou `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` na janela atual.
 
+## Uso e licença
+
+O repositório é público para leitura, mas **todos os direitos são reservados** (veja [LICENSE](LICENSE)). Regras sobre o que nunca deve ser commitado: [docs/repositorio-publico.md](docs/repositorio-publico.md).
+
