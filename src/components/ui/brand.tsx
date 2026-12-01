@@ -3,10 +3,11 @@ import logo from "@/assets/brand/adscom-logo.webp";
 import { cx } from "./cx";
 
 // Logo oficial ADSCOM (rede neural azul cobalto, fornecida pela ADSCOM em 01/12/2026).
-// Versão com fundo transparente (a marca sozinha), para funcionar em fundo claro e escuro.
+// Versão com fundo transparente (a marca sozinha), em resolução nativa (~1000 px), sem margem interna,
+// para ficar nítida em telas de alta densidade e alinhada ao texto. quality=100 evita recompressão.
 export function LogoMark({ size = 36, className }: { size?: number; className?: string }) {
   return (
-    <Image src={logo} alt="" width={size} height={size} priority
+    <Image src={logo} alt="" width={size} height={size} quality={100} priority
       className={cx("block shrink-0", className)} />
   );
 }
