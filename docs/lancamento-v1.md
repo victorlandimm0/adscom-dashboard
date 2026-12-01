@@ -14,7 +14,7 @@ Regra de ouro: **nenhuma placa física é gravada antes de o domínio definitivo
 - **Local:** 25 migrations, todas aplicadas; `test:db` com 1907 asserções e a suíte HTTP passam (30/11/2026).
 - **Remoto (registro de 10/11, não reverificado):** somente as 4 primeiras (`20260926000100`, `20261001000100`, `20261003000100`, `20261005000100`). Pendentes: as 21 de `20261109000100` a `20261125000100`.
 - **Não reverificado em 30/11/2026:** a leitura do remoto falhou duas vezes por tempo esgotado e o projeto respondeu como **hibernado**. Isso sugere plano gratuito, em que o projeto pausa por inatividade. Um projeto que pausa não pode servir placas físicas: **a produção precisa de plano pago, sem pausa e com backups**. Confirmar o plano antes de qualquer passo.
-- **Rate limiting:** não encontrei implementação no código; a arquitetura o prevê (`docs/nfc-arquitetura.md`). Tratar como pendência de lançamento.
+- **Rate limiting:** a camada da aplicação foi implementada em 01/12/2026 (`docs/limitacao-de-taxa.md`); **falta criar as regras da borda** na hospedagem.
 
 ## 3. Decisões do dono que bloqueiam
 
@@ -44,12 +44,13 @@ Regra de ouro: **nenhuma placa física é gravada antes de o domínio definitivo
 | `NFC_IDENTITY_WRITER_EMAIL`, `NFC_IDENTITY_WRITER_PASSWORD` | usuário técnico gravador |
 | `NFC_IDENTITY_READER_EMAIL`, `NFC_IDENTITY_READER_PASSWORD` | usuário técnico leitor |
 | `ADSCOM_WHATSAPP_NUMBER`, `ADSCOM_SITE_URL` | página comercial; `ADSCOM_SITE_URL` sem caminho |
+| `NFC_TRUST_FORWARDED_FOR`, `NFC_TRUSTED_PROXY_HOPS` | `1` e `1` na Vercel; ver [limitação de taxa](limitacao-de-taxa.md) |
 | `NFC_PIX_KEYRING` | **deixar vazio** no lançamento (decisão 4) |
 
 Nenhum valor é versionado nem registrado em log.
 
 ### 4.3 Segurança e operação
-- **Rate limiting** nas rotas públicas (`/p/*`, resolvedor, login) pelo firewall da hospedagem, sem persistir IP além do necessário (princípio já definido na arquitetura).
+- **Rate limiting da borda** (`/p/*`, login, Pix e Wi-Fi) no firewall da hospedagem, com os valores de `docs/limitacao-de-taxa.md`; a camada da aplicação já existe.
 - **Backups:** plano com backup diário e, de preferência, recuperação pontual. Tirar um backup lógico imediatamente antes das migrations.
 - **Conexões:** o papel do resolvedor tem limite de 5. Validar sob carga no ensaio (o teste local mediu 30 requisições simultâneas) e dimensionar o pool por instância.
 - **TLS:** `verify-full` com o certificado raiz do Supabase; conferir a validade e o caminho do arquivo na hospedagem.
@@ -101,5 +102,5 @@ Só depois de a Fase A passar e de o dono autorizar **especificamente** cada ope
 | Migration falha no meio no remoto | ensaio idêntico antes; backup lógico imediato |
 | Domínio errado gravado em placas | nenhuma placa antes do domínio definitivo |
 | Limite de 5 conexões do resolvedor sob pico | medir no ensaio; ajustar o pool; aumentar o limite por migration |
-| Sem rate limiting | firewall da hospedagem antes do lançamento |
+| Sem regras de limite na borda | criar as regras do firewall antes do lançamento (a camada da aplicação já protege o banco) |
 | Custódia da chave Pix indefinida | Pix fora da V1 |

@@ -1,4 +1,5 @@
 import { serveIdentityImage } from "@/lib/nfc/public-identity-image";
+import { clientAddress, publicRequestGate, tooManyRequestsResponse } from "@/lib/nfc/public-rate-limit";
 import { readIdentityObjectAsReader, resolveIdentityImageFromDatabase } from "@/lib/nfc/public-identity-image-server";
 
 // Imagem publica da identidade do menu (M3.1): /p/{codigo}/imagem/{perfil|capa}-{versao}.webp.
@@ -12,7 +13,13 @@ const deps = { resolve: resolveIdentityImageFromDatabase, read: readIdentityObje
 
 async function handle(request: Request, context: Context, method: "GET" | "HEAD"): Promise<Response> {
   const { code, file } = await context.params;
-  return serveIdentityImage(deps, { code, file, method, ifNoneMatch: request.headers.get("if-none-match") });
+  // Limite de taxa ANTES de qualquer consulta (docs/limitacao-de-taxa.md); 429 sem corpo.
+  const client = clientAddress(request.headers);
+  const gate = publicRequestGate.check("image", code, client);
+  if (!gate.allowed) return tooManyRequestsResponse(method, gate.retryAfter, "image");
+  const response = await serveIdentityImage(deps, { code, file, method, ifNoneMatch: request.headers.get("if-none-match") });
+  if (response.status === 404) publicRequestGate.recordMiss(client, code);
+  return response;
 }
 
 export function GET(request: Request, context: Context) {
