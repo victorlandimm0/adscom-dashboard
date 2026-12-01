@@ -54,6 +54,7 @@ Nenhum valor é versionado nem registrado em log.
 - **Backups:** plano com backup diário e, de preferência, recuperação pontual. Tirar um backup lógico imediatamente antes das migrations.
 - **Conexões:** o papel do resolvedor tem limite de 5. Validar sob carga no ensaio (o teste local mediu 30 requisições simultâneas) e dimensionar o pool por instância.
 - **TLS:** `verify-full` com o certificado raiz do Supabase; conferir a validade e o caminho do arquivo na hospedagem.
+- **Cabeçalhos de segurança:** já aplicados pelo `next.config.ts` (ver `docs/dashboard.md`); conferir na implantação que o painel e o login devolvem `X-Frame-Options: DENY` e que a prévia do editor continua abrindo no iframe.
 - **Monitoramento mínimo:** alerta de indisponibilidade da página de resolução (`/p/{código}`) e de erros 503 do resolvedor.
 
 ## 5. Fase A: ensaio (projeto descartável)
@@ -89,6 +90,7 @@ Só depois de a Fase A passar e de o dono autorizar **especificamente** cada ope
 - Troca de destino, bloqueio e desbloqueio têm efeito imediato.
 - Foto de perfil e capa carregam e são revogadas na hora com republicação, bloqueio ou desativação.
 - Login do cliente, seleção de empresa e isolamento entre empresas (cliente B não vê dados do A).
+- Cabeçalhos: `/login` e `/app` com `X-Frame-Options: DENY`; `/p/{código}` com a CSP própria; prévia do editor visível no iframe.
 - Editor de menus: salvar, pré-visualizar, publicar e republicar.
 - Página comercial: link de WhatsApp, imagem de compartilhamento e URL canônica.
 - Placa NFC real em Android e iPhone, e o QR Code equivalente.

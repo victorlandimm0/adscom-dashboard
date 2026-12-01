@@ -152,11 +152,14 @@ test("Chegada: tres niveis de botoes, rodape e fontes auto-hospedadas com licenc
 test("M3.3 fontes do menu com cache imutavel; demais arquivos publicos inalterados", async () => {
   const { default: config } = await import("../next.config.ts");
   const rules = await config.headers();
-  // 08F.4: unica outra regra = script versionado da barra P3 (tambem nomeado pelo conteudo).
-  assert.deepEqual(rules, [{ source: "/fonts/menu/:file([a-z-]+\\.[0-9a-f]{12}\\.woff2)",
+  // Cache: so as fontes e, em 08F.4, o script versionado da barra P3 (tambem nomeado pelo conteudo).
+  const cacheRules = rules.filter(rule => rule.headers.some(header => header.key === "Cache-Control"));
+  assert.deepEqual(cacheRules, [{ source: "/fonts/menu/:file([a-z-]+\\.[0-9a-f]{12}\\.woff2)",
     headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
   { source: "/menu/:file(extras\\.[0-9a-f]{12}\\.js)",
     headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }]);
+  // Unica outra regra: cabecalhos de seguranca do painel e da pagina comercial (tests/security-headers.test.mjs).
+  assert.equal(rules.length, cacheRules.length + 1);
 });
 
 test("M3.2 imagens fora das rotas aprovadas nunca sao renderizadas (fallback); enquadramento invalido vira o padrao", () => {

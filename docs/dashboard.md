@@ -118,3 +118,9 @@ Primeira versão concentrada em `/app/avaliacoes`; reorganizada no mesmo dia, a 
 5. Conferir logout pelo navegador e novo login com outra conta. Em produção, usar HTTPS para os cookies Secure.
 
 O agente não repetiu inspeção visual/hidratação nesta consolidação. A revisão funcional de navegador foi informada pelo usuário; dimensões de tela, zoom e acessibilidade acima continuam como roteiro de regressão, sem confirmação específica. A lista mantém o limite de resposta do Supabase, como na Etapa 05; paginação não foi implementada. Trocar de empresa retorna à Visão geral. A Etapa 07 adicionou painel administrativo e cadastro de empresas. Cadastro Auth, convites e módulos de negócio continuam futuros.
+
+## Cabeçalhos de segurança (01/12/2026)
+
+`next.config.ts` aplica a todas as páginas, **exceto** `/p/*` (as respostas públicas definem os próprios, com CSP), os ativos estáticos e a prévia do editor: `X-Frame-Options: DENY` com `Content-Security-Policy: frame-ancestors 'none'` (o painel, o login e o admin não podem ser embutidos em outro site), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` sem câmera, microfone, geolocalização e pagamento, e `Strict-Transport-Security: max-age=31536000` (sem `preload` nem `includeSubDomains`, para não assumir compromissos irreversíveis). A prévia do editor (`/app/nfc/menus/{id}/previa`) fica de fora, de forma exata, porque o próprio site a embute num iframe e ela define `X-Frame-Options: SAMEORIGIN`. Cobertura em `tests/security-headers.test.mjs`.
+
+Pendente: **CSP completa** com `nonce` nas páginas autenticadas e na página comercial. Hoje só `frame-ancestors` está restringido nelas; uma CSP estrita exige gerar um `nonce` por requisição no `proxy.ts` e revisar os scripts embutidos do Next, e não foi feita sem poder testar o navegador.

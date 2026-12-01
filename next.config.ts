@@ -17,7 +17,20 @@ const nextConfig: NextConfig = {
   // M3.3: fontes do menu público com nome versionado pelo conteúdo => cache imutável. Somente esses arquivos públicos
   // (dados não sensíveis); páginas e imagens de identidade mantêm no-store / no-cache (revogação imediata).
   async headers() {
-    return [{ source: "/fonts/menu/:file([a-z-]+\\.[0-9a-f]{12}\\.woff2)",
+    return [
+    // Cabecalhos de seguranca do painel, do login, do admin e da pagina comercial. Ficam de fora: /p/* (as respostas
+    // publicas definem os proprios, com CSP) e os ativos estaticos, e, de forma exata, a previa do editor, que o proprio
+    // site embute num iframe (ela define X-Frame-Options SAMEORIGIN e frame-ancestors 'self').
+    { source: "/((?!p/|menu/|fonts/|_next/|app/nfc/menus/[^/]+/previa$).*)",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        { key: "Strict-Transport-Security", value: "max-age=31536000" },
+      ] },
+    { source: "/fonts/menu/:file([a-z-]+\\.[0-9a-f]{12}\\.woff2)",
       headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     // 08F.4: script da barra P3/paineis, nomeado pelo conteudo (scripts/build-menu-extras.mjs) => imutavel.
     { source: "/menu/:file(extras\\.[0-9a-f]{12}\\.js)",
