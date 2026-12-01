@@ -66,7 +66,7 @@ Nenhum valor é versionado nem registrado em log.
 5. `npm run supabase -- db push`.
 6. Privilegiado, uma vez: senha do executor, usuários gravador e leitora, primeiro administrador, `public_hosts`.
 7. Implantação de prévia na hospedagem, apontando para o ensaio, com as variáveis da seção 4.2.
-8. Verificação guiada (seção 7) com uma placa NFC real de teste.
+8. Verificação (seção 7): primeiro o roteiro automático, `npm run smoke:public -- https://<endereço-do-ensaio> --plate <código> --probe-limits`, e depois a conferência manual com uma placa NFC real de teste.
 9. Medir latência do resolvedor pelo pooler e o comportamento do limite de conexões.
 10. Registrar tudo em `docs/historico-validacoes.md` e destruir o projeto de ensaio.
 
@@ -79,12 +79,14 @@ Só depois de a Fase A passar e de o dono autorizar **especificamente** cada ope
 3. `db push --dry-run`, revisão, `db push`.
 4. Operações privilegiadas da seção 4.1.
 5. Implantação de produção com o domínio definitivo e as variáveis.
-6. Verificação completa (seção 7) **antes** de gravar qualquer placa.
+6. Verificação completa (seção 7) **antes** de gravar qualquer placa: `npm run smoke:public -- https://<domínio>` (sem `--probe-limits` em produção) e a conferência manual.
 7. Gravar a primeira placa real e repetir a verificação com ela.
 
 **Recuo:** se algo falhar antes de existir dado de cliente, restaurar o backup e repetir. Depois do primeiro cliente real, as correções seguem por migration nova, nunca por edição de migration aplicada.
 
 ## 7. Checklist de verificação
+
+O que dá para automatizar roda com `npm run smoke:public -- https://<endereço> [--plate <código>] [--probe-limits]` (`scripts/smoke-public.mjs`): somente leitura, sem login. Confere os cabeçalhos de segurança da página comercial e do login, o redirecionamento do painel, o 404 neutro e igual para código inexistente e malformado (sem enumeração), a recusa de imagem e de POST de placa inexistente e, com `--plate`, a página real, a CSP, a ausência de cookies e as imagens. `--probe-limits` faz uma rajada para provar o 429: **só em ensaio**. Sai com código 0 se tudo passou. O restante da lista abaixo continua manual.
 
 - `/p/{código}` responde 200 com a publicação vigente, cabeçalhos e CSP corretos, e 404 neutro para código inexistente.
 - Troca de destino, bloqueio e desbloqueio têm efeito imediato.

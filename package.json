@@ -21,7 +21,8 @@
     "pix:keyring:local": "node scripts/setup-local-pix-keyring.mjs",
     "test:db": "supabase test db --local",
     "test:rls:api": "node scripts/test-rls-api.mjs",
-    "test:dashboard": "node scripts/test-rls-api.mjs --dashboard"
+    "test:dashboard": "node scripts/test-rls-api.mjs --dashboard",
+    "smoke:public": "node scripts/smoke-public.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
