@@ -4,6 +4,7 @@
 // neutro. Respostas no-store; nada de SSID ou senha em logs.
 import { isPublicCode } from "./public-resolver.ts";
 import { createRateLimiter } from "./public-pix.ts";
+import { clientAddress } from "./public-rate-limit.ts";
 import { readBody, sameOrigin } from "./public-pix-endpoint.ts";
 import { resolvePublicWifi, type PublicWifi } from "./public-wifi.ts";
 import { wifiQrMatrix } from "./wifi.ts";
@@ -23,8 +24,14 @@ export async function handleWifiRequest(request: Request, code: string, deps: Wi
   if (!isPublicCode(code)) return json(404, { erro: "indisponivel" });
   if (!sameOrigin(request)) return json(403, { erro: "origem" });
   if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get("content-type") ?? "")) return json(415, { erro: "tipo" });
-  const client = (request.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "direto";
-  for (const [limiter, key] of [[global, "*"], [perPlate, code], [perClient, client]] as const) {
+  // Endereco do cliente so com proxy confiavel (NFC_TRUST_FORWARDED_FOR=1; ver public-rate-limit.ts). Sem ele nao ha
+  // limite por cliente (valem placa e global), em vez de um balde unico dividido por todos os visitantes. Ordem: o mais
+  // especifico primeiro, para um cliente que inunda nao gastar as fichas globais.
+  const client = clientAddress(request.headers);
+  const checks: Array<[ReturnType<typeof createRateLimiter>, string]> = [];
+  if (client) checks.push([perClient, client]);
+  checks.push([perPlate, code], [global, "*"]);
+  for (const [limiter, key] of checks) {
     const verdict = limiter(key, now);
     if (!verdict.allowed) return json(429, { erro: "limite" }, { "Retry-After": String(verdict.retryAfter) });
   }

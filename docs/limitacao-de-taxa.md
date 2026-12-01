@@ -17,7 +17,7 @@ Um contador em memória não é global quando há mais de um processo, como já 
 
 ## 2. O que a aplicação faz (`src/lib/nfc/public-rate-limit.ts`)
 
-Rotas cobertas: `GET` e `HEAD` de `/p/{código}` e de `/p/{código}/imagem/{arquivo}`. Os `POST` de Pix e Wi-Fi já tinham limitador próprio, que continua como está.
+Rotas cobertas: `GET` e `HEAD` de `/p/{código}` e de `/p/{código}/imagem/{arquivo}`. Os `POST` de Pix e Wi-Fi têm limitadores próprios (mais apertados), que usam o mesmo critério de endereço do cliente.
 
 Ordem de checagem, **antes** de qualquer consulta ao banco: varredura, cliente, placa, global. O mais específico responde primeiro, para um cliente que inunda não gastar as fichas globais e derrubar os demais.
 
@@ -49,7 +49,7 @@ E duas variáveis de ambiente, só em hospedagem que **sobrescreve** `X-Forwarde
 
 ## 4. Limites conhecidos e próximos passos
 
-- Os endpoints de Pix e Wi-Fi ainda usam a **primeira** entrada de `X-Forwarded-For` e, na falta dela, um balde compartilhado `"direto"`. Convém alinhá-los ao mesmo critério (`clientAddress`). Não foi feito nesta mudança porque exige rodar a suíte HTTP.
+- Os `POST` de Pix e Wi-Fi usam o mesmo critério de endereço (`clientAddress`) desde 01/12/2026. Antes, usavam a **primeira** entrada de `X-Forwarded-For`, que o cliente forja, e, na falta dela, um balde `"direto"` dividido por todos os visitantes. Agora, sem `NFC_TRUST_FORWARDED_FOR=1` não há limite por cliente (valem placa e global), e a ordem passou a ser cliente, placa, global. Cobertura em `tests/nfc-public-endpoints-limits.test.mjs`.
 - Em ambiente serverless, cada instância tem seus contadores; vale medir no ensaio de lançamento (`docs/lancamento-v1.md`).
 - Ainda não há alerta automático de 429 ou 503; entra no monitoramento mínimo do lançamento.
 
