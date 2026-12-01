@@ -1,0 +1,56 @@
+# Integração contínua: roda a cada push no main e em pull requests.
+# Cobre o que NÃO depende do Supabase local: lint, tipos, testes unitários e compilação.
+# Os testes com banco (pgTAP e suíte HTTP) exigem Docker e o Supabase local e continuam sendo rodados à mão:
+#   npm run test:db  e  npm run test:dashboard -- --preserve-resolver-credentials
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, tipos e testes unitários
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Tipos
+        run: npm run typecheck
+      - name: Testes unitários
+        run: npm test
+
+  build:
+    name: Compilação (next build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npm run build
+        env:
+          # Valores de mentira, só para o build compilar; nenhum serviço real é acessado.
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          NEXT_TELEMETRY_DISABLED: "1"
