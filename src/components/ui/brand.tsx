@@ -2,12 +2,12 @@ import Image from "next/image";
 import logo from "@/assets/brand/adscom-logo.webp";
 import { cx } from "./cx";
 
-// Logo oficial ADSCOM (arquivo fornecido pela ADSCOM, sem alterações).
-// O recorte arredondado apenas esconde a margem clara do arquivo sobre fundos escuros.
+// Logo oficial ADSCOM (rede neural azul cobalto, fornecida pela ADSCOM em 01/12/2026).
+// O arquivo já tem cantos arredondados e fundo preto próprio; não recortar de novo.
 export function LogoMark({ size = 36, className }: { size?: number; className?: string }) {
   return (
     <Image src={logo} alt="" width={size} height={size} priority
-      className={cx("block shrink-0 [clip-path:inset(1.2%_round_24%)]", className)} />
+      className={cx("block shrink-0", className)} />
   );
 }
 
