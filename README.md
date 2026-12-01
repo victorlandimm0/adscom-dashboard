@@ -83,3 +83,11 @@ docs/                     # decisões, operação, validações e limites
 - [Identidade visual, página comercial e componentes compartilhados](docs/identidade-visual.md).
 - [Consolidação, testes, Git e dívidas técnicas](docs/consolidacao.md).
 - [Histórico de validações](docs/historico-validacoes.md) e [instruções para agentes](AGENTS.md).
+
+## Problemas conhecidos no Windows (Supabase local)
+
+- **`supabase start` falha com "bind: An attempt was made to access a socket in a way forbidden by its access permissions".** O Windows reservou uma faixa dinâmica de portas que inclui 54321 a 54329. Confirme com `netsh interface ipv4 show excludedportrange protocol=tcp`. Correção, com o Docker Desktop fechado e num PowerShell como Administrador: `net stop winnat`, `netsh int ipv4 add excludedportrange protocol=tcp startport=54321 numberofports=9` e `net start winnat`. A reserva persiste após reiniciar. Depois: `npm run db:start`. Os dados do banco ficam no volume do Docker; nunca use `db:reset` para resolver isso.
+- **Contêineres "healthy" mas a porta 54322 recusa conexão.** Os contêineres subiram sem publicar portas. Faça `npm run db:stop` e `npm run db:start` (não é reset).
+- **`/p/{código}` responde 503.** É a resposta neutra de qualquer falha do resolvedor. Rode `node scripts/diagnose-resolver-connection.mjs`: ele tenta a mesma conexão do servidor e imprime só o destino e o código do erro, nunca a senha.
+- **PowerShell bloqueia o `npm`** ("a execução de scripts foi desabilitada"): use `npm.cmd` no lugar de `npm`, ou `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` na janela atual.
+
